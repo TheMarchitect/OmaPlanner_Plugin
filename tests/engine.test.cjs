@@ -16,7 +16,7 @@ const near = (a, b, m) => assert(Math.abs(a - b) < 1e-6 * Math.max(1, Math.abs(b
 }
 { // damaged files are refused, not read as empty; odd fields are dropped
   for (const bad of ["", "{", "null", "{}", '{"v":1,"tree":{}}', "[]"]) { const e = make(); assert.throws(() => e.restore(bad)); assert.equal(e.root.children.length, 1) }
-  let deep = { title: "x" }; for (let i = 0; i < 100; i++) deep = { title: "x", children: [deep] }
+  let deep = { title: "x" }; for (let i = 0; i < 1100; i++) deep = { title: "x", children: [deep] }
   assert.throws(() => make().restore(JSON.stringify({ v: 1, tree: deep })))
   const e = make(); e.restore(JSON.stringify({ v: 1, tree: { title: "r", children: [{ id: 3, title: 5, due: "soon", color: "red", status: "?" }, null, { id: 3, title: "dup" }] }, camera: { x: null, y: 0, zoom: 1 } }))
   const [n, d] = e.root.children; assert.equal(n.title, ""); assert(!n.due && !n.status); assert.notEqual(n.id, d.id); assert.equal(e.savedCamera, null)
@@ -39,6 +39,18 @@ for (const mode of ["nested", "tree"]) { // wheel zoom goes in to the container 
   const e = make(), c = e.root.children[0]; e.jump(e.fitOf(c)); e.zoomAt(200, 100, 1.7); const f = make(); f.restore(e.serialize())
   for (const [w, h] of [[1300, 60], [1300, 300], [900, 700], [1300, 540]]) f.resize(w, h)
   near(f.s, e.s, "s"); near(f.tx, e.tx, "tx"); near(f.ty, e.ty, "ty")
+}
+{ // room to spare: whatever can be made can be reached, saved and opened again
+  for (const mode of ["nested", "tree"]) {
+    const e = make(); let n = e.root.children[0]
+    for (let i = 0; i < 25; i++) { for (let k = 0; k < 3; k++) e.addInside(n); n = n.children[0] }
+    e.setMode(mode); const fit = e.fitOf(n); assert(fit.s < e.maxS, mode)
+    e.jump(fit); e.zoomAt(650, 270, 1.5); near(e.s, fit.s * 1.5, "no snapping back"); const f = make(); f.restore(e.serialize()); f.applyCamera(); near(f.s, e.s, "deep view")
+  }
+  const e = make(); let n = e.root.children[0]; for (let i = 0; i < 200; i++) n = e.addInside(n)
+  n.note = "x".repeat(300000); const f = make(); f.restore(e.serialize()); assert.equal(f.serialize(), e.serialize())
+  const big = { v: 1, tree: { title: "r", children: Array.from({ length: 500 }, () => ({ title: "p", children: Array.from({ length: 99 }, () => ({ title: "t" })) })) } }
+  make().restore(JSON.stringify(big))
 }
 { // fly lands exactly
   const e = make(), t = e.fitOf(e.root.children[0]); e.flyTo(t, 0, true); e.step(200, 16, true); assert(e.moving()); e.step(5000, 16, true); assert(!e.moving()); assert.equal(e.s, t.s)

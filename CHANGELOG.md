@@ -1,6 +1,6 @@
 # 1.0.0: First release
 
-- A zoomable map of your projects that drops down from the bar.
+- An infinite canvas for your projects, ideas and notes that drops down from the bar.
 - Two views of the same map: nested boxes and left-to-right branches.
 - Notes, due dates, priority and status on every container.
 - A Today list, laid out against the clock.

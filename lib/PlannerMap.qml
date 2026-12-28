@@ -223,8 +223,10 @@ Item {
 
     box(ctx, sx, sy, sw, sh, rad)
     if (tree) { ctx.globalAlpha = alpha; ctx.fillStyle = paper; ctx.fill() }
-    // The same lift the world clock gives its rows.
-    ctx.globalAlpha = alpha * (n.children ? 0.06 : 0.09); ctx.fillStyle = ink; ctx.fill()
+    // The same lift the world clock gives its rows. It fades once a container is
+    // far bigger than the window, or deep inside the map they would add up.
+    var lift = Util.clamp((12 - e.ratio(sw, sh)) / 9, 0, 1)
+    if (lift > 0) { ctx.globalAlpha = alpha * lift * (n.children ? 0.06 : 0.09); ctx.fillStyle = ink; ctx.fill() }
     var high = n.priority === "high"
     ctx.globalAlpha = alpha * (high ? 1 : 0.5); ctx.strokeStyle = c
     ctx.lineWidth = Util.clamp(sw * 0.012, 0.75, 1.25) * (high ? 2 : 1); ctx.stroke()
@@ -266,26 +268,31 @@ Item {
     leafBody(ctx, n, alpha * t, c, typing)
   }
 
-  function wrapped(n, chars) {
+  // The first `need` lines of a note, so a very long one costs no more to draw.
+  function wrapped(n, chars, need) {
     var key = chars.toFixed(2) + "|" + Style.font.family
-    if (n.wrap && n.wrap.key === key && n.wrap.note === n.note) return n.wrap.lines
-    var lines = []
-    n.note.split("\n").forEach(function(para) {
-      var cur = ""
-      para.split(/\s+/).forEach(function(w) {
-        var test = cur ? cur + " " + w : w
-        if (cur && textWidth(test, 1, false) > chars) { lines.push(cur); cur = w } else cur = test
-      })
-      lines.push(cur)
-    })
-    n.wrap = { key: key, note: n.note, lines: lines }
+    if (n.wrap && n.wrap.key === key && n.wrap.note === n.note && n.wrap.need >= need) return n.wrap.lines
+    var lines = [], text = n.note, at = 0
+    while (at <= text.length && lines.length < need) {
+      var stop = text.indexOf("\n", at)
+      if (stop < 0) stop = text.length
+      // No more of a paragraph than could fill the lines left.
+      var words = text.slice(at, Math.min(stop, at + Math.ceil(chars * 8 * (need - lines.length)) + 200)).split(/\s+/), cur = ""
+      for (var i = 0; i < words.length && lines.length < need; i++) {
+        var test = cur ? cur + " " + words[i] : words[i]
+        if (cur && textWidth(test, 1, false) > chars) { lines.push(cur); cur = words[i] } else cur = test
+      }
+      if (lines.length < need) lines.push(cur)
+      at = stop + 1
+    }
+    n.wrap = { key: key, note: n.note, need: need, lines: lines }
     return lines
   }
   function leafBody(ctx, n, alpha, c, typing) {
     if (typing === "note") return
     var g = n.g, pad = g.sw * 0.05, nf = noteSize(g), lh = nf * 1.45, y = g.sy + g.sh * 0.22 + lh * 0.6, end = g.sy + g.sh * 0.84
     if (n.note) {
-      var lines = wrapped(n, (g.sw - pad * 2) / nf)
+      var lines = wrapped(n, (g.sw - pad * 2) / nf, Util.clamp(Math.ceil((end - y) / lh) + 1, 1, 2000))
       for (var i = 0; i < lines.length && y <= end; i++) { put(ctx, lines[i], g.sx + pad, y, nf, false, "left", ink, alpha * 0.85); y += lh }
       y += lh * 0.5
     } else if (n === engine.active) {
@@ -537,7 +544,7 @@ Item {
         font.family: Style.font.family
         onTextChanged: {
           if (!map.editing || map.editing.kind !== "note" || (map.editing.n.note || "") === text) return
-          map.editing.n.note = text.slice(0, 20000)
+          map.editing.n.note = text.slice(0, Engine.MAX_NOTE)
           map.touched(false)
         }
         onCursorRectangleChanged: {

@@ -5,14 +5,14 @@
   "version": "1.0.0",
   "author": "TheMarchitect",
   "license": "MIT",
-  "description": "See every project you are making on one map you can zoom into",
+  "description": "An infinite canvas for brain-dumping every project, idea and note",
   "kinds": ["bar-widget"],
   "entryPoints": {
     "barWidget": "BarWidget.qml"
   },
   "barWidget": {
     "displayName": "OmaPlanner",
-    "description": "See every project you are making on one map you can zoom into",
+    "description": "An infinite canvas for brain-dumping every project, idea and note",
     "category": "Productivity",
     "allowMultiple": false,
     "defaultSection": "right"

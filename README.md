@@ -1,6 +1,6 @@
 <div align="center">
   <img src="assets/omaplanner-logo.svg" alt="OmaPlanner" width="112">
-  <h3>See everything you're making.</h3>
+  <h3>An infinite canvas for everything in your head.</h3>
   <p>
     <a href="https://omarchy.org"><img src="https://img.shields.io/badge/Omarchy-4.6%2B-7FBBB3?style=flat-square" alt="Omarchy 4.6 or later"></a>
     <a href="manifest.json"><img src="https://img.shields.io/badge/OmaPlanner-1.0.0-7FBBB3?style=flat-square" alt="OmaPlanner 1.0.0"></a>
@@ -8,8 +8,8 @@
   </p>
   <p>
     <a href="#install-update-uninstall">Install</a> ·
-    <a href="#zoom">Zoom</a> ·
-    <a href="#new-ideas">New ideas</a> ·
+    <a href="#infinite-canvas">Infinite canvas</a> ·
+    <a href="#brain-dump">Brain-dump</a> ·
     <a href="#notes-dates-status">Notes</a> ·
     <a href="#branch-view">Branch view</a> ·
     <a href="#today">Today</a> ·
@@ -18,17 +18,21 @@
   </p>
 </div>
 
-![Zooming from the whole map into one task and back out](docs/assets/readme/zoom.gif)
+![Moving through the canvas, from every project down to one note and back](docs/assets/readme/zoom.gif)
 
 ## Meet OmaPlanner
 
+OmaPlanner is like an infinite canvas for your brain-dump. Get every project, idea and note out of your head and onto one map.
+
+Every container holds more containers, so there is always room for the next thought.
+
 I don't know if something like this already exists. I didn't look. I just built it.
 
-I'm not a developer. I think visually, and I wanted every project I'm working on in one place, on a map I could zoom into.
+I'm not a developer. I think visually, and I wanted one place to hold everything I'm working on.
 
 I described it to Claude, Claude wrote the code, and now it drops down from the top of my screen. We live in a world of creation, and you can do this too.
 
-You have an idea you've been putting off. **Put it on the map, break it into pieces, and start the first piece today.**
+You have ideas in your head right now. **Dump them all on the canvas, pick one, and start it today.**
 
 Russell Lundstrom, [The Marchitect](https://github.com/TheMarchitect)
 
@@ -65,25 +69,27 @@ To close it, click anywhere outside, press **Escape**, or click the icon again. 
 
 The pictures on this page show a sample map.
 
-## Zoom
+## Infinite Canvas
 
-Every project is a container, and containers hold more containers. Scroll to zoom toward whatever is under your pointer, or click a container to fly to it.
+The canvas grows as you add to it. A project holds tasks, a task holds steps, and a step holds anything you like.
+
+Scroll toward a container to go inside it, or click it to fly there. Scroll back to come out.
 
 Drag to move around. Click the boxes in the title, or **Whole map**, to see everything again.
 
-## New Ideas
+## Brain-Dump
 
 ![Adding a container and naming it](docs/assets/readme/add.gif)
 
-The plus adds a container inside the one you are in. Type a name, press **Enter**, and the idea is on the map.
+Click the plus, type a name, press **Enter**, and the idea is out of your head. Don't sort it yet.
 
-Give a loose idea a container called Someday. When you're ready to start it, add the first steps inside.
+Try a container called Someday for loose ideas. When you're ready to start one, add the first steps inside.
 
 ## Notes, Dates, Status
 
 ![Picking a due date](docs/assets/readme/calendar.png)
 
-Zoom into a container and click the space under its name to write. The small buttons along the bottom set four things:
+Go inside a container and click the space under its name to write. Write as much as you like. The small buttons along the bottom set four things:
 
 | Button | What it does |
 | --- | --- |
