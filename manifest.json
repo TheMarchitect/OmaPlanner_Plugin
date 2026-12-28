@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.themarchitect.omaplanner",
+  "name": "OmaPlanner",
+  "version": "0.1.0",
+  "author": "TheMarchitect",
+  "description": "A zoomable map of your projects that drops down from the bar",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": {
+    "displayName": "OmaPlanner",
+    "description": "A zoomable map of your projects that drops down from the bar",
+    "category": "Productivity",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

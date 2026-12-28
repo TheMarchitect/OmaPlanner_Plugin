@@ -1,5 +1,7 @@
 # OmaPlanner plugin: build brief
 
+> **Update, December 28, 2026: built, and natively.** The web view test in Step 1 failed: it crashes omarchy-shell. Russell then chose a fully native version instead of any web page. It is the QML in the repo root, it opens at the size of the Super + ` console, and it follows the current theme. Where the plan below talks about a web view, 80 percent size, or edits to `app/index.html`, it is out of date. `app/index.html` stays as the reference for how the planner should behave. The save rule, publishing rules and working notes still apply. See `README.md` for how it works now.
+
 Written December 28, 2026, for the coding session that builds this plugin on Russell's Omarchy machine. Read this whole file before writing any code.
 
 ## What Russell wants
