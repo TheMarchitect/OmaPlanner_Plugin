@@ -26,7 +26,7 @@ OmaPlanner is like an infinite canvas for your brain-dump. Get every project, id
 
 Every container opens into more containers, as deep as you want to go. Zoom in to work on one step, and zoom out to see everything.
 
-Give anything a due date, then mark what matters most as high priority. **OmaPlanner pulls it all into one Today list, across every project.**
+Give each task a due date, then mark what matters most as high priority. **OmaPlanner pulls it all into one Today list, across every project.**
 
 I don't know if something like this already exists. I didn't look. I just built it.
 
@@ -112,7 +112,9 @@ Each project shows how much of it is done, counted from the tasks inside.
 
 ![The Today list](docs/assets/readme/today.png)
 
-**Today** picks what to work on next, from every project at once. Overdue tasks come first, then tasks due today, then high priority tasks with no date.
+**Today** picks single tasks to work on next, from every project at once. A task is any container with nothing inside it.
+
+Overdue tasks come first, then tasks due today, then high priority tasks with no date.
 
 Move a due date into the future and the task leaves the list. It comes back on its day.
 
