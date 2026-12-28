@@ -96,7 +96,7 @@ Go inside a container and click the space under its name to write. Write as much
 | **Date** | Opens a calendar to pick a due date. |
 | **Normal** | Changes the priority: normal, high or low. |
 | **Not started** | Changes the status: not started, in progress or done. Shown on containers with nothing inside. |
-| **Delete** | Asks for a second click, then deletes the container and everything in it. |
+| **Delete** | Asks for a second click, then deletes that one container. Everything in it moves up a level. |
 
 Each project shows how much of it is done, counted from the tasks inside.
 

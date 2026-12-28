@@ -26,6 +26,15 @@ const near = (a, b, m) => assert(Math.abs(a - b) < 1e-6 * Math.max(1, Math.abs(b
   assert.equal(c.parent, m); assert.equal(m.parent, e.root); assert.equal(e.remove(c), m); assert(!m.children); e.remove(m); assert.equal(e.root.children.length, 0)
   e.setMode("tree"); e.setMode("nested"); assert(isFinite(e.s) && isFinite(e.tx))
 }
+{ // deleting a container keeps everything after it, in place and in order
+  const e = make(), a = e.root.children[0], [x, y, z] = ["x", "y", "z"].map(t => Object.assign(e.addInside(a), { title: t }))
+  const deep = Object.assign(e.addInside(y), { title: "deep", note: "kept" }), before = e.serialize().replace(/"nextId": \d+/, "")
+  e.remove(e.insertBefore(y)); assert.equal(e.serialize().replace(/"nextId": \d+/, ""), before) // a mistaken + is fully undone
+  const y2 = Object.assign(e.addInside(y), { title: "deep2" }); assert.equal(e.remove(y), a)
+  assert.deepEqual(a.children, [x, deep, y2, z]); assert.equal(deep.parent, a); assert.equal(deep.depth, 2); assert.equal(deep.note, "kept")
+  e.remove(a); assert.deepEqual(e.root.children, [x, deep, y2, z]); assert(e.root.children.every(n => n.parent === e.root && n.color === "--c1"))
+  const f = make(); f.restore(e.serialize()); assert.equal(f.root.children.length, 4)
+}
 for (const mode of ["nested", "tree"]) { // wheel zoom goes in to the container under the pointer and back out
   const e = make(); for (let i = 0; i < 5; i++) e.addInside(e.root).title = "n" + i
   e.setMode(mode); e.jump(e.fitOf(e.root)); e.computeOpen(e.root)
