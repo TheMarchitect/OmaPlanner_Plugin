@@ -247,16 +247,25 @@ Item {
         if (mf >= 6) put(ctx, m, sx + sw / 2, sy + sh / 2 + f * 0.75, mf, false, "center", late ? Commons.Color.urgent : dim, alpha * (1 - t) * Util.clamp((mf - 6) / 3, 0, 1))
       }
     }
-    // How much is done, on the world clock's day track.
+    // How much is done: a framed bar that fills up, with the number beside it once open.
     if (n.children && sw > 70 && sh > 44) {
-      var x0 = mix(sx + sw * 0.1, sx + sw * 0.7), x1 = sx + mix(sw * 0.9, sw * 0.95), ty = mix(sy + sh * 0.84, y)
-      var dot = Util.clamp(sw * 0.012, 2, 4.5), at = x0 + (x1 - x0) * n.pct / 100
-      ctx.lineCap = "round"; ctx.lineWidth = Math.max(1.5, dot * 0.7); ctx.strokeStyle = ink
-      ctx.globalAlpha = alpha * 0.14; line(ctx, x0, ty, x1, ty)
-      if (n.pct > 0) { ctx.globalAlpha = alpha * 0.42; line(ctx, x0, ty, at, ty) }
-      ctx.lineCap = "butt"
-      ctx.globalAlpha = alpha; ctx.fillStyle = containerColors["--c2"] || accent
-      ctx.beginPath(); ctx.arc(at, ty, dot, 0, 6.2832); ctx.fill()
+      // Open, it starts where a short title leaves room.
+      var free = Util.clamp(0.1 + n.tw * Math.min(Util.clamp(sh * 0.06, 12, 28) / sw, 0.6 / n.tw), 0.55, 0.7)
+      var x0 = mix(sx + sw * 0.1, sx + sw * free), x1 = sx + mix(sw * 0.9, sw * 0.95), ty = mix(sy + sh * 0.84, y)
+      var bh = Util.clamp(sh * 0.035, 5, 14), words = strings.t("meta.pct").arg(Commons.I18n.formatNumber(n.pct))
+      var wf = Util.clamp(f * 0.5, 9, 13), ww = textWidth(words, wf, false) + wf * 0.8
+      if (t > 0.01 && (x1 - x0) > ww * 1.5) {
+        put(ctx, words, x1, ty, wf, false, "right", n.pct ? ink : dim, alpha * t)
+        x1 -= ww * t
+      }
+      var edge = bh >= 8 ? 2.5 : 1.5, round = Math.min(Style.cornerRadius, bh / 2)
+      box(ctx, x0, ty - bh / 2, x1 - x0, bh, round)
+      ctx.globalAlpha = alpha * 0.1; ctx.fillStyle = ink; ctx.fill()
+      ctx.globalAlpha = alpha * 0.55; ctx.strokeStyle = ink; ctx.lineWidth = 1; ctx.stroke()
+      if (n.pct > 0) {
+        box(ctx, x0 + edge, ty - bh / 2 + edge, (x1 - x0 - edge * 2) * n.pct / 100, bh - edge * 2, Math.max(0, round - edge))
+        ctx.globalAlpha = alpha; ctx.fillStyle = containerColors["--c2"] || accent; ctx.fill()
+      }
     }
     if (tree) {
       if (!n.children && t > 0.01) leafBody(ctx, n, alpha * t, c, typing)
