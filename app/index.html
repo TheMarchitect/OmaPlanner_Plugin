@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Zoom map prototype</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="claude:search" content="A zoomable infinite-paper map of projects. Containers sit inside containers, and their contents fade in as you pinch or scroll closer. You can add bubbles with a floating plus, type straight into them, set a due date from a small calendar, switch between a nested view and a left-to-right branch view, and open a Today list that lays the top tasks against the clock. A prototype planning canvas and mind map; changes save in this browser only.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,650&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one sheet of dotted paper fills the screen; a thin bar and one side sheet float on top. */
+:root{
+  --paper:#f3f4ef; --ink:#1b2024; --muted:#5d666c; --dot:#b9beb6; --panel:#ffffffee; --sheet:#ffffff; --line:#d5d9d1; --warn:#b3261e;
+  --c1:#0b6b50; --c2:#2a3fc0; --c3:#b23a12; --c4:#7b2796;
+  --display:'Bricolage Grotesque',system-ui,sans-serif; --body:'IBM Plex Sans',system-ui,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --paper:#14181a; --ink:#e9ece8; --muted:#9aa4a6; --dot:#3a4245; --panel:#1e2427ee; --sheet:#1e2427; --line:#333b3e; --warn:#ff8a80;
+  --c1:#5fd3ae; --c2:#8ea0ff; --c3:#ff9a6b; --c4:#d48bf0; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --paper:#14181a; --ink:#e9ece8; --muted:#9aa4a6; --dot:#3a4245; --panel:#1e2427ee; --sheet:#1e2427; --line:#333b3e; --warn:#ff8a80;
+  --c1:#5fd3ae; --c2:#8ea0ff; --c3:#ff9a6b; --c4:#d48bf0; color-scheme:dark;}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+html,body{height:100%;margin:0}
+body{background:var(--paper);color:var(--ink);font-family:var(--body);overflow:hidden;position:relative}
+button,input,select,textarea{font-family:var(--body)}
+</style>
+</head>
+<body>
+
+<style>
+#paper{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#paper.dragging{cursor:grabbing}
+#paper:focus-visible{box-shadow:inset 0 0 0 2px var(--c2)}
+</style>
+<canvas id="paper" tabindex="0" aria-label="Zoomable map of projects. Use plus and minus to zoom, arrow keys to move, zero to see everything."></canvas>
+
+<style>
+.bar{position:absolute;top:10px;left:12px;right:12px;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;pointer-events:none}
+.bar>*{pointer-events:auto}
+.crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:2px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:4px 6px;min-height:34px;box-sizing:border-box;max-width:100%}
+.crumbs button{font:500 14px/1.2 var(--body);color:var(--muted);background:none;border:0;border-radius:6px;padding:6px 8px;cursor:pointer}
+.crumbs button:last-child{color:var(--ink)}
+.crumbs span{color:var(--dot);font-size:13px}
+.tools{display:flex;flex-wrap:wrap;gap:6px}
+.tools button{font:500 14px/1 var(--body);color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;height:34px;min-width:36px;padding:0 12px;cursor:pointer}
+.tools button.main{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.bar button:not(.main):hover{background:color-mix(in srgb,var(--ink) 8%,var(--sheet))}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--c2);outline-offset:1px}
+</style>
+<div class="bar">
+  <nav class="crumbs" id="crumbs" aria-label="Where you are"></nav>
+  <div class="tools">
+    <button id="btnOut" aria-label="Zoom out">&minus;</button>
+    <button id="btnIn" aria-label="Zoom in">+</button>
+    <button id="btnAll">Whole map</button>
+    <button id="btnMode">Branch view</button>
+    <button id="btnToday" class="main">Today</button>
+  </div>
+</div>
+
+<style>
+.sheet{position:absolute;top:58px;right:12px;bottom:44px;width:min(350px,calc(100% - 24px));box-sizing:border-box;background:var(--sheet);border:1px solid var(--line);border-radius:14px;padding:14px 14px 16px;overflow:auto;display:flex;flex-direction:column;gap:11px;box-shadow:0 8px 30px #0002}
+.sheet[hidden]{display:none}
+.sheet header{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.sheet h2{font:650 19px/1.2 var(--display);margin:0}
+.sheet .where{font-size:12.5px;color:var(--muted);margin:2px 0 0}
+.sheet .x{font-size:13px;color:var(--muted);background:none;border:1px solid var(--line);border-radius:8px;padding:5px 9px;cursor:pointer}
+.ed{position:absolute;box-sizing:border-box;margin:0;border:0;border-radius:6px;background:color-mix(in srgb,var(--sheet) 82%,transparent);color:var(--ink);padding:0 4px;outline:2px solid var(--c2);outline-offset:2px}
+.ed[hidden]{display:none}
+#edName{font-family:var(--display);font-weight:650}
+#edNote{font-family:var(--body);line-height:1.4;resize:none;padding:4px 6px}
+#cal{position:absolute;width:224px;box-sizing:border-box;background:var(--sheet);border:1px solid var(--line);border-radius:12px;padding:8px;box-shadow:0 8px 30px #0003;font-size:13px}
+#cal[hidden]{display:none}
+#cal .head{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}
+#cal .head b{font:650 14px var(--display)}
+#cal button{font:inherit;color:var(--ink);background:none;border:0;border-radius:7px;cursor:pointer}
+#cal .head button{width:30px;height:28px;font-size:16px}
+#cal .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:1px;text-align:center}
+#cal .grid span{font-size:11px;color:var(--muted);padding:3px 0}
+#cal .grid button{height:28px;font-variant-numeric:tabular-nums}
+#cal .grid button:hover{background:color-mix(in srgb,var(--ink) 9%,transparent)}
+#cal .grid .now{box-shadow:inset 0 0 0 1px var(--muted)}
+#cal .grid .on{background:var(--ink);color:var(--paper)}
+#cal .clear{display:block;margin:6px auto 0;padding:5px 10px;color:var(--muted);text-decoration:underline}
+</style>
+<input class="ed" id="edName" type="text" autocomplete="off" aria-label="Bubble name" hidden>
+<textarea class="ed" id="edNote" aria-label="Bubble notes" placeholder="Type or dictate" hidden></textarea>
+<div id="cal" hidden role="dialog" aria-label="Pick a due date"></div>
+
+<style>
+#todayList{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+#todayList li{display:grid;grid-template-columns:1fr auto;gap:2px 8px;border:1px solid var(--line);border-left:4px solid var(--c);border-radius:10px;padding:9px 10px}
+#todayList .go{grid-column:1;text-align:left;background:none;border:0;padding:0;cursor:pointer;color:var(--ink)}
+#todayList .time{display:block;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+#todayList .name{display:block;font:650 15.5px/1.25 var(--display);margin:2px 0}
+#todayList .path{display:block;font-size:12px;color:var(--muted)}
+#todayList .tags{display:block;font-size:12px;margin-top:3px;color:var(--muted)}
+#todayList .tags b{font-weight:500;color:var(--ink)}
+#todayList .tags .late{color:var(--warn);font-weight:500}
+#todayList .done{grid-column:2;align-self:center;font-size:13px;color:var(--ink);background:none;border:1px solid var(--line);border-radius:8px;padding:6px 9px;cursor:pointer}
+#todayMore,#todayRule{font-size:12.5px;color:var(--muted);margin:0;line-height:1.4}
+</style>
+<aside class="sheet" id="today" hidden aria-label="Today">
+  <header>
+    <div><h2>Today</h2><p class="where" id="todayDate"></p></div>
+    <button class="x" id="tClose">Close</button>
+  </header>
+  <ol id="todayList"></ol>
+  <p id="todayMore"></p>
+  <p id="todayRule">Order: overdue, then due today, then high priority, then the next due dates. Tasks are laid end to end from now, up to six hours of work. A task with no estimate counts as 30 minutes. Meetings are not included.</p>
+</aside>
+
+<style>
+.note{position:absolute;left:12px;bottom:10px;right:12px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;font-size:12.5px;line-height:1.35;color:var(--muted);pointer-events:none}
+.note b{font-weight:500;color:var(--ink)}
+.note button{pointer-events:auto;font-size:12.5px;color:var(--muted);background:none;border:0;padding:2px 0;text-decoration:underline;cursor:pointer}
+</style>
+<div class="note">
+  <span><b>Prototype.</b> Changes save in this browser only.</span>
+  <span>Tap a bubble to dive in. Tap its name or body to type. The plus adds a bubble. Branch view lays the same map out left to right.</span>
+  <button id="btnReset">Start over</button>
+</div>
+
+<script>
+// ---------- Starting map: one Welcome bubble ----------
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const day = n => { const d = new Date(); d.setDate(d.getDate() + n); return iso(d); };
+function seed(){ return {title:'Everything', children:[
+  {title:'Welcome', color:'--c1', priority:'normal', status:'todo', note:'Tap my name to rename me. Tap here to write notes. The plus adds a bubble. Scroll or pinch to zoom, drag to move.'}
+]}; }
+
+// ---------- Storage (this browser only) ----------
+const KEY = 'zoommap.v2';
+let nextId = 1, mode = 'nested';
+function strip(n){
+  const o = {id:n.id, title:n.title};
+  for (const k of ['color','note','files','due','priority','status','est']) if (n[k] && !(k === 'color' && n.parent && n.parent.parent)) o[k] = n[k];
+  if (n.children) o.children = n.children.map(strip);
+  return o;
+}
+function save(){ try { localStorage.setItem(KEY, JSON.stringify({v:1, nextId, mode, tree:strip(DATA)})); } catch (e) {} }
+function load(){
+  try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.v === 1 && d.tree && Array.isArray(d.tree.children)){ nextId = d.nextId || 1; mode = d.mode === 'tree' ? 'tree' : 'nested'; return d.tree; } } catch (e) {}
+  return null;
+}
+let DATA = load() || seed();
+
+// ---------- Setup ----------
+const $ = id => document.getElementById(id);
+const canvas = $('paper'), ctx = canvas.getContext('2d'), crumbsEl = $('crumbs');
+const reduce = matchMedia('(prefers-reduced-motion:reduce)');
+const WORLD = {w:1600, h:1000}, PALETTE = ['--c1','--c2','--c3','--c4'];
+let vw = 0, vh = 0, dpr = 1;
+let s = 1, tx = 0, ty = 0;          // screen = world * s + t
+let fitS = 1, minS = 0.1, maxS = 100;
+let col = {}, dirty = true, fly = null, pendingZ = 0, anchor = {x:0,y:0}, crumbKey = '', hot = [], editing = null, active = null, delArm = 0, calFor = null, hover = null;
+const TOP = 56, BOTTOM = 44;
+
+function readColors(){
+  const cs = getComputedStyle(document.documentElement);
+  for (const k of ['--paper','--ink','--muted','--dot','--sheet','--c1','--c2','--c3','--c4']) col[k] = cs.getPropertyValue(k).trim();
+  col.display = cs.getPropertyValue('--display').trim(); col.body = cs.getPropertyValue('--body').trim();
+}
+function prep(n, parent, color, depth){
+  n.parent = parent; n.depth = depth; if (!n.id) n.id = nextId++;
+  if (depth === 1 && !n.color) n.color = PALETTE[(parent.children.indexOf(n)) % 4];
+  if (depth > 1 || !n.color) n.color = depth === 1 ? n.color : color;
+  (n.children || []).forEach(c => prep(c, n, n.color, depth + 1));
+}
+function stats(n){
+  if (!n.children){ n.pct = null; return [1, n.status === 'done' ? 1 : 0]; }
+  let total = 0, done = 0; for (const c of n.children){ const [a, b] = stats(c); total += a; done += b; }
+  n.pct = total ? Math.round(done / total * 100) : 0; return [total, done];
+}
+function layout(n, x, y, w, h){
+  n.rect = {x, y, w, h};
+  if (!n.children) return;
+  const root = !n.parent;
+  const px = w * (root ? 0.02 : 0.05), top = h * (root ? 0.03 : 0.17), bot = h * (root ? 0.07 : 0.1);
+  const ax = x + px, ay = y + top, aw = w - 2 * px, ah = h - top - bot, k = n.children.length;
+  let best = 1, bestScore = -1;
+  for (let c = 1; c <= k; c++){
+    const r = Math.ceil(k / c), score = Math.min(aw / c, (ah / r) * 1.5);
+    if (score > bestScore){ bestScore = score; best = c; }
+  }
+  const cols = best, rows = Math.ceil(k / cols), cw = aw / cols, ch = ah / rows, gap = Math.min(cw, ch) * 0.09;
+  n.children.forEach((c, i) => {
+    const r = Math.floor(i / cols), inRow = (r === rows - 1) ? k - r * cols : cols;
+    const off = (cols - inRow) * cw / 2, ci = i - r * cols;
+    layout(c, ax + off + ci * cw + gap / 2, ay + r * ch + gap / 2, cw - gap, ch - gap);
+  });
+}
+// Branch view: each level sits to the right of its parent and is drawn smaller, with room kept for every branch
+const SHR = 0.45, GX = 0.55, GY = 0.25;
+function ext(n){
+  if (!n.children){ n.kidsH = 0; return 1; }
+  let k = 0; for (const c of n.children) k += SHR * ext(c); k += (n.children.length - 1) * SHR * GY;
+  n.kidsH = k; n.ext = Math.max(1, k); return n.ext;
+}
+function place(n, x, yc, w, h){
+  n.rect = {x, y: yc - h / 2, w, h}; if (!n.children) return;
+  let y = yc - n.kidsH * h / 2;
+  for (const c of n.children){ const slot = SHR * (c.children ? c.ext : 1) * h; place(c, x + w + w * GX, y + slot / 2, w * SHR, h * SHR); y += slot + SHR * GY * h; }
+}
+function layoutTree(){
+  const W = 300, H = 200; let y = 0, box = {x0:0, y0:1e9, x1:W, y1:-1e9};
+  for (const c of DATA.children){ const e = ext(c) * H; place(c, 0, y + e / 2, W, H); y += e + H * 0.3; }
+  (function grow(n){ if (n.parent){ const r = n.rect; box.x0 = Math.min(box.x0, r.x); box.y0 = Math.min(box.y0, r.y); box.x1 = Math.max(box.x1, r.x + r.w); box.y1 = Math.max(box.y1, r.y + r.h); } (n.children || []).forEach(grow); })(DATA);
+  if (!DATA.children.length) box = {x0:0, y0:0, x1:W, y1:H};
+  DATA.rect = {x: box.x0 - 40, y: box.y0 - 40, w: box.x1 - box.x0 + 80, h: box.y1 - box.y0 + 150};
+}
+function measure(n){
+  ctx.font = `650 100px ${col.display}`;
+  n.tw = Math.max(0.3, ctx.measureText(n.title || 'Untitled').width / 100);
+  (n.children || []).forEach(measure);
+}
+function rebuild(){ prep(DATA, null, '--c1', 0); if (mode === 'tree') layoutTree(); else layout(DATA, 0, 0, WORLD.w, WORLD.h); measure(DATA); stats(DATA); crumbKey = ''; dirty = true; }
+function changed(structural){ if (structural) rebuild(); else { stats(DATA); dirty = true; } save(); if (!$('today').hidden) renderToday(); }
+
+// ---------- Words for the fields ----------
+const todayIso = () => iso(new Date());
+function dueWords(d){
+  if (!d) return '';
+  const a = new Date(d + 'T00:00'), b = new Date(todayIso() + 'T00:00'), diff = Math.round((a - b) / 864e5);
+  const short = a.toLocaleDateString(undefined, {month:'short', day:'numeric'});
+  return diff < 0 ? `Overdue ${short}` : diff === 0 ? 'Due today' : diff === 1 ? 'Due tomorrow' : `Due ${short}`;
+}
+const estWords = m => !m ? '' : m < 60 ? `${m} min` : `${m / 60} hr`;
+function meta(n){
+  if (n.children) return n.pct ? `${n.pct}% done` : '';
+  if (n.status === 'done') return 'Done';
+  const p = []; if (n.status === 'doing') p.push('In progress'); if (n.due) p.push(dueWords(n.due));
+  return p.join(' \u00B7 ');
+}
+const pathOf = n => { const a = []; for (let p = n.parent; p && p.parent; p = p.parent) a.unshift(p.title); return a.join(' \u203A '); };
+
+// ---------- Camera ----------
+function fitOf(n){
+  let r = n.rect, margin = n.parent ? 0.88 : 0.96; const availH = Math.max(120, vh - TOP - BOTTOM);
+  if (mode === 'tree' && n.parent){
+    // frame the bubble together with its next level of branches
+    let x1 = r.x + r.w * (n.children ? 1 : 1.25), y0 = r.y, y1 = r.y + r.h;
+    for (const c of (n.children || [])){ x1 = Math.max(x1, c.rect.x + c.rect.w); y0 = Math.min(y0, c.rect.y); y1 = Math.max(y1, c.rect.y + c.rect.h); }
+    r = {x: r.x, y: y0, w: x1 - r.x, h: y1 - y0}; margin = n.children ? 0.84 : 0.6;
+  }
+  const sc = Math.min(vw / r.w, availH / r.h) * margin;
+  return {s: sc, tx: vw / 2 - (r.x + r.w / 2) * sc, ty: TOP + availH / 2 - (r.y + r.h / 2) * sc};
+}
+function setLimits(){ fitS = fitOf(DATA).s; minS = fitS * 0.55; maxS = fitS * 800; }
+function zoomAt(px, py, f){
+  const ns = Math.min(maxS, Math.max(minS, s * f)); f = ns / s;
+  tx = px - (px - tx) * f; ty = py - (py - ty) * f; s = ns; dirty = true;
+}
+function flyTo(target){
+  pendingZ = 0;
+  if (reduce.matches){ s = target.s; tx = target.tx; ty = target.ty; fly = null; dirty = true; return; }
+  const ratio = Math.abs(Math.log(target.s / s));
+  fly = {a:{s, tx, ty}, b:target, t0:performance.now(), dur:Math.min(1100, 420 + 190 * ratio)};
+  dirty = true;
+}
+function stepFly(now){
+  const u = Math.min(1, (now - fly.t0) / fly.dur);
+  const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+  const a = fly.a, b = fly.b;
+  if (Math.abs(b.s - a.s) / a.s < 0.02){
+    s = a.s + (b.s - a.s) * e; tx = a.tx + (b.tx - a.tx) * e; ty = a.ty + (b.ty - a.ty) * e;
+  } else {
+    // zoom about the one screen point that both views share, so the move reads as a single push in or pull back
+    const qx = (a.tx * b.s - b.tx * a.s) / (b.s - a.s), qy = (a.ty * b.s - b.ty * a.s) / (b.s - a.s);
+    s = a.s * Math.pow(b.s / a.s, e);
+    tx = qx - (qx - a.tx) * s / a.s; ty = qy - (qy - a.ty) * s / a.s;
+  }
+  if (u >= 1){ s = b.s; tx = b.tx; ty = b.ty; fly = null; }
+  dirty = true;
+}
+
+// ---------- Drawing ----------
+const smooth = (v, a, b) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+const lerp = (a, b, t) => a + (b - a) * t;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+// How much of the screen a bubble takes. Its contents only appear once it is the main thing on screen.
+function ratio(sw, sh){ return Math.max(sw / vw, sh / Math.max(120, vh - TOP - BOTTOM)); }
+function openness(n, sw, sh){ return smooth(ratio(sw, sh), 0.5, 0.8); }
+function box(x, y, w, h, r){
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
+  else { ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+}
+function wrap(text, maxW){
+  const words = text.split(/\s+/), lines = []; let line = '';
+  for (const w of words){
+    const test = line ? line + ' ' + w : w;
+    if (ctx.measureText(test).width > maxW && line){ lines.push(line); line = w; } else line = test;
+  }
+  if (line) lines.push(line); return lines;
+}
+function drawDots(){
+  let sp = 40 * s; while (sp < 22) sp *= 2; while (sp >= 44) sp /= 2;
+  const frac = (sp - 22) / 22;
+  for (const [step, a] of [[sp, frac * 0.9], [sp * 2, 0.9]]){
+    if (a < 0.03) continue;
+    ctx.globalAlpha = a; ctx.fillStyle = col['--dot']; ctx.beginPath();
+    const x0 = ((tx % step) + step) % step, y0 = ((ty % step) + step) % step;
+    for (let x = x0; x < vw; x += step) for (let y = y0; y < vh; y += step) ctx.rect(x - 0.9, y - 0.9, 1.8, 1.8);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+function roundButton(x, y, r, kind, c, a){
+  ctx.globalAlpha = a; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.fillStyle = col['--sheet']; ctx.fill();
+  ctx.strokeStyle = c; ctx.lineWidth = 1.3; ctx.stroke(); ctx.fillStyle = c; ctx.beginPath();
+  if (kind === 'add'){ const k = r * 0.48, w = Math.max(1.6, r * 0.16); ctx.rect(x - k, y - w / 2, k * 2, w); ctx.rect(x - w / 2, y - k, w, k * 2); }
+  else for (const dx of [-0.45, 0, 0.45]){ ctx.moveTo(x + dx * r + r * 0.13, y); ctx.arc(x + dx * r, y, r * 0.13, 0, 6.2832); }
+  ctx.fill();
+}
+function leafBody(n, alpha, t, c, sx, sy, sw, sh, typing){
+  const pad = sw * 0.05, nf = clamp(sh * 0.058, 9, 22), lh = nf * 1.4;
+  let yy = sy + sh * 0.22 + lh * 0.6;
+  if (typing === 'note') return;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  if (n.note){
+    ctx.font = `400 ${nf}px ${col.body}`; ctx.fillStyle = col['--ink']; ctx.globalAlpha = alpha * t * 0.9;
+    for (const para of n.note.split('\n')) for (const line of wrap(para, sw - pad * 2)){ if (yy > sy + sh * 0.84) break; ctx.fillText(line, sx + pad, yy); yy += lh; }
+    yy += lh * 0.5;
+  } else if (n === active){
+    ctx.font = `400 ${nf}px ${col.body}`; ctx.fillStyle = col['--muted']; ctx.globalAlpha = alpha * t * 0.6; ctx.fillText('Tap here to write', sx + pad, yy); yy += lh * 1.5;
+  }
+  for (const file of (n.files || [])){
+    if (yy > sy + sh * 0.84) break;
+    ctx.globalAlpha = alpha * t * 0.75; ctx.strokeStyle = c; ctx.lineWidth = 1.2;
+    box(sx + pad, yy - nf * 0.5, nf * 0.8, nf, nf * 0.14); ctx.stroke();
+    ctx.globalAlpha = alpha * t * 0.9; ctx.fillStyle = col['--muted']; ctx.font = `500 ${nf * 0.92}px ${col.body}`;
+    ctx.fillText(file, sx + pad + nf * 1.3, yy); yy += lh * 1.15;
+  }
+}
+function drawNode(n, alpha){
+  const tree = mode === 'tree';
+  const r = n.rect, sx = r.x * s + tx, sy = r.y * s + ty, sw = r.w * s, sh = r.h * s, c = col[n.color];
+  if (sw < 2 || sx > vw || sy > vh || sx + sw < 0 || sy + sh < 0){
+    if (tree && sw >= 2 && n.children && n.ko > 0.01) branches(n, alpha, c, sx, sy, sw, sh);
+    return;
+  }
+  const vis = alpha; if (n.status === 'done' && !n.children) alpha *= 0.5;
+  const t = tree && n.children ? 0 : openness(n, sw, sh), rad = Math.min(22, Math.min(sw, sh) * 0.07);
+
+  box(sx, sy, sw, sh, rad);
+  if (tree){ ctx.globalAlpha = alpha; ctx.fillStyle = col['--paper']; ctx.fill(); }
+  ctx.globalAlpha = alpha * 0.07; ctx.fillStyle = c; ctx.fill();
+  ctx.globalAlpha = alpha * 0.75; ctx.strokeStyle = c;
+  ctx.lineWidth = clamp(sw * 0.012, 0.75, 2) * (n.priority === 'high' ? 2 : 1); ctx.stroke();
+
+  // Title slides from the middle of a closed bubble to the top-left of an open one
+  const label = n.title || 'Untitled', m = meta(n), typing = editing && editing.n === n ? editing.kind : '';
+  const fClosed = Math.min(sh * 0.2, (sw * 0.84) / n.tw, 72);
+  const fOpen = Math.min(clamp(sh * 0.07, 12, 38), (sw * 0.88) / n.tw);
+  const f = lerp(fClosed, fOpen, t), textW = n.tw * f;
+  const x = lerp(sx + sw / 2 - textW / 2, sx + sw * 0.05, t);
+  const y = lerp(sy + sh / 2 - (m ? f * 0.2 : 0), sy + sh * 0.095, t);
+  n.g = {sx, sy, sw, sh, t, f, x, y, textW};
+  ctx.textBaseline = 'middle';
+  if (f >= 4){
+    if (typing !== 'name'){
+      ctx.globalAlpha = alpha * smooth(f, 4, 8) * (n.title ? 1 : 0.45);
+      ctx.fillStyle = c; ctx.font = `650 ${f}px ${col.display}`; ctx.textAlign = 'left';
+      ctx.fillText(label, x, y);
+    }
+    if (m && t < 0.98){
+      let hf = f * 0.42; ctx.font = `500 ${hf}px ${col.body}`;
+      const mw = ctx.measureText(m).width; if (mw > sw * 0.88){ hf *= sw * 0.88 / mw; ctx.font = `500 ${hf}px ${col.body}`; }
+      if (hf >= 6){ ctx.globalAlpha = alpha * (1 - t) * smooth(hf, 6, 9) * 0.9; ctx.fillStyle = col['--muted']; ctx.textAlign = 'center'; ctx.fillText(m, sx + sw / 2, sy + sh / 2 + f * 0.75); }
+    }
+  }
+  if (tree){ if (!n.children && t > 0.01) leafBody(n, alpha, t, c, sx, sy, sw, sh, typing); branches(n, alpha, c, sx, sy, sw, sh, vis); return; }
+  if (t <= 0.01) return;
+  if (n.children){ for (const ch of n.children) drawNode(ch, alpha * t); return; }
+  leafBody(n, alpha, t, c, sx, sy, sw, sh, typing);
+}
+// ---------- Branch view: which branches are showing, the lines, and the pluses on them ----------
+function focusOf(n, a, b){
+  const r = n.rect, availH = Math.max(120, vh - TOP - BOTTOM), size = Math.sqrt((r.w * s / vw) * (r.h * s / availH));
+  const cx = (r.x + r.w / 2) * s + tx, cy = (r.y + r.h / 2) * s + ty;
+  const d = Math.max(Math.abs(cx - vw / 2) / vw, Math.abs(cy - (vh + TOP - BOTTOM) / 2) / vh);
+  return smooth(size, a, b) * (1 - smooth(d, 0.35, 0.6));
+}
+// A bubble's branches show once it is big and near the middle of the window, or once you are on one of them
+function computeOpen(n){
+  if (!n.children){ n.ko = 0; return 0; }
+  let o = n.parent ? focusOf(n, 0.18, 0.26) : 1;
+  for (const c of n.children) o = Math.max(o, computeOpen(c), focusOf(c, 0.09, 0.12));
+  n.ko = o; return o;
+}
+function linePlus(x, y, kind, n, c, vis){
+  if (vis < 0.6 || x < -20 || x > vw + 20 || y < -20 || y > vh + 20) return;
+  const near = hover && Math.hypot(hover.x - x, hover.y - y) < 44;
+  roundButton(x, y, near ? 9 : 7, 'add', c, near ? 1 : 0.4);
+  hot.push({x0:x - 15, y0:y - 15, x1:x + 15, y1:y + 15, n, kind});
+}
+function branches(n, alpha, c, sx, sy, sw, sh, vis){
+  const x0 = sx + sw, y0 = sy + sh / 2, gap = sw * GX, k = n.children ? n.ko : 0, lw = clamp(sw * 0.008, 0.75, 2);
+  if (n.children && k < 0.98 && sw > 24){ // closed: a short stub says there is more
+    ctx.globalAlpha = alpha * (1 - k) * 0.6; ctx.strokeStyle = c; ctx.fillStyle = c; ctx.lineWidth = lw;
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 + gap * 0.3, y0); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x0 + gap * 0.3, y0, Math.max(1.5, sw * 0.014), 0, 6.2832); ctx.fill();
+  }
+  if (n.children && k > 0.01){
+    const ends = n.children.map(ch => [ch.rect.x * s + tx, (ch.rect.y + ch.rect.h / 2) * s + ty]);
+    ctx.globalAlpha = alpha * k * 0.55; ctx.strokeStyle = c; ctx.lineWidth = lw;
+    for (const [cx, cy] of ends){ ctx.beginPath(); ctx.moveTo(x0, y0); ctx.bezierCurveTo(x0 + gap * 0.5, y0, cx - gap * 0.5, cy, cx, cy); ctx.stroke(); }
+    for (const ch of n.children) drawNode(ch, alpha * k);
+    n.children.forEach((ch, i) => { if (ch.rect.w * s >= 26) linePlus((x0 + ends[i][0]) / 2, (y0 + ends[i][1]) / 2, 'insert', ch, c, alpha * k); });
+    if (sw >= 70) linePlus(x0 + Math.min(14, gap * 0.16), y0, 'add', n, c, alpha * k);
+  } else if (!n.children && sw >= 40){
+    const px = x0 + Math.min(gap * 0.3, 24);
+    ctx.globalAlpha = alpha * 0.3; ctx.strokeStyle = c; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(px, y0); ctx.stroke();
+    linePlus(px, y0, 'add', n, c, vis === undefined ? alpha : vis);
+  }
+}
+// One small row of controls, only for the bubble you are in, along its bottom edge
+const PRI = {high:'High', normal:'Normal', low:'Low'}, STAT = {todo:'Not started', doing:'In progress', done:'Done'};
+function tag(x, y, text, kind, n, color, right){
+  ctx.font = `500 11px ${col.body}`; const w = ctx.measureText(text).width + 16; if (right) x -= w;
+  ctx.globalAlpha = 0.96; box(x, y - 9, w, 18, 9); ctx.fillStyle = col['--sheet']; ctx.fill();
+  ctx.globalAlpha = 1; ctx.strokeStyle = col['--dot']; ctx.lineWidth = 1; ctx.stroke();
+  ctx.fillStyle = color || col['--muted']; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(text, x + 8, y + 0.5);
+  if (kind) hot.push({x0:x - 2, y0:y - 13, x1:x + w + 2, y1:y + 13, n, kind});
+  return w;
+}
+function plus(x, y, n, c){ roundButton(x, y, 9, 'add', c, 1); hot.push({x0:x - 16, y0:y - 16, x1:x + 16, y1:y + 16, n, kind:'add'}); }
+function drawControls(){
+  const tree = mode === 'tree', path = focusPath(), n = path[path.length - 1]; active = n;
+  if (!n.parent){ if (!tree) plus(vw / 2, vh - BOTTOM - 16, n, col['--muted']); return; }
+  const g = n.g; if (!g) return;
+  const c = col[n.color]; let left, right, y;
+  if (tree){ // the row sits just under the bubble
+    left = Math.max(8, Math.min(g.sx, vw - 300)); right = Math.min(vw - 8, Math.max(g.sx + g.sw, left + 290)); y = Math.min(g.sy + g.sh + 18, vh - BOTTOM - 14);
+  } else {
+    left = Math.max(g.sx, 0) + 12; right = Math.min(g.sx + g.sw, vw) - 12; y = Math.min(g.sy + g.sh, vh - BOTTOM) - 16;
+    if (y < g.sy + 44 || right - left < 150) return;
+  }
+  // tap zones for typing: the name, and the body of a bubble with nothing inside
+  hot.push({x0:g.x - 6, y0:g.y - g.f * 0.8 - 4, x1:g.x + Math.max(g.textW, 60) + 6, y1:g.y + g.f * 0.8 + 4, n, kind:'title'});
+  if (!n.children && g.t > 0.5) hot.push({x0:g.sx, y0:g.sy + g.sh * 0.2, x1:g.sx + g.sw, y1:g.sy + g.sh * 0.85, n, kind:'note'});
+  let x = left;
+  x += tag(x, y, n.due ? dueWords(n.due).replace('Due ', '') : 'Date', 'date', n, n.due ? col['--ink'] : 0) + 6;
+  x += tag(x, y, PRI[n.priority || 'normal'], 'pri', n, n.priority === 'high' ? c : 0) + 6;
+  if (!n.children) x += tag(x, y, STAT[n.status || 'todo'], 'status', n, n.status && n.status !== 'todo' ? col['--ink'] : 0) + 6;
+  const armed = delArm === n.id, dw = ctx.measureText(armed ? 'Tap again to delete' : 'Delete').width + 16;
+  if (tree){ tag(x, y, armed ? 'Tap again to delete' : 'Delete', 'del', n, 0); return; }
+  if (right - dw > x + 30){ tag(right, y, armed ? 'Tap again to delete' : 'Delete', 'del', n, 0, true); plus(Math.max(x + 14, Math.min((left + right) / 2, right - dw - 20)), y, n, c); }
+  else plus(Math.min(x + 12, right - 10), y, n, c);
+}
+function placeEditor(){
+  if (!editing) return; const g = editing.n.g; if (!g) return;
+  if (editing.kind === 'name'){
+    const el = $('edName'), fs = Math.max(13, g.f), hh = fs * 1.5, closed = g.t < 0.5, w = Math.max(150, closed ? g.sw * 0.92 : g.sw * 0.9 - (g.x - g.sx));
+    el.style.cssText = `left:${closed ? g.sx + g.sw / 2 - w / 2 : g.x - 4}px;top:${g.y - hh / 2}px;width:${w}px;height:${hh}px;font-size:${fs}px;text-align:${closed ? 'center' : 'left'};color:var(${editing.n.color})`;
+  } else {
+    $('edNote').style.cssText = `left:${g.sx + g.sw * 0.05 - 6}px;top:${g.sy + g.sh * 0.2}px;width:${g.sw * 0.9 + 12}px;height:${g.sh * 0.62}px;font-size:${clamp(g.sh * 0.058, 13, 22)}px`;
+  }
+}
+function draw(){
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.globalAlpha = 1; ctx.fillStyle = col['--paper']; ctx.fillRect(0, 0, vw, vh);
+  drawDots(); hot = [];
+  if (mode === 'tree') computeOpen(DATA);
+  for (const ch of DATA.children) drawNode(ch, 1);
+  if (mode === 'tree'){ // a plus under the column of primaries adds another one
+    const last = DATA.children[DATA.children.length - 1], lr = last ? last.rect : {x:0, y:-60, w:300, h:0};
+    linePlus((lr.x + lr.w / 2) * s + tx, (lr.y + lr.h + 60) * s + ty, 'add', DATA, col['--muted'], 1);
+  }
+  if (!DATA.children.length){ ctx.globalAlpha = 1; ctx.fillStyle = col['--muted']; ctx.font = `500 16px ${col.body}`; ctx.textAlign = 'center'; ctx.fillText('Nothing here yet. Tap the plus.', vw / 2, vh / 2); }
+  ctx.globalAlpha = 1;
+  drawControls(); ctx.globalAlpha = 1;
+  placeEditor(); updateCrumbs();
+}
+
+// ---------- Where am I ----------
+function focusPath(){
+  if (mode === 'tree'){
+    // the bubble you are on: big enough to read, and nearest the middle of the window
+    const mx = vw / 2, my = (vh + TOP - BOTTOM) / 2, availH = Math.max(120, vh - TOP - BOTTOM); let best = null, bd = 1e9;
+    (function walk(n){
+      if (n.parent){ const r = n.rect, size = Math.sqrt((r.w * s / vw) * (r.h * s / availH)), d = Math.hypot((r.x + r.w / 2) * s + tx - mx, (r.y + r.h / 2) * s + ty - my);
+        if (size >= 0.2 && d < bd && d < Math.max(vw, vh) * 0.5){ bd = d; best = n; } }
+      if (n.children && (!n.parent || n.ko > 0.5)) n.children.forEach(walk);
+    })(DATA);
+    const out = []; for (let n = best; n; n = n.parent) out.unshift(n); return out.length ? out : [DATA];
+  }
+  const cx = (vw / 2 - tx) / s, cy = ((vh + TOP - BOTTOM) / 2 - ty) / s, path = [DATA];
+  let n = DATA;
+  while (n.children){
+    const next = n.children.find(c => { const r = c.rect; return cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h && ratio(r.w * s, r.h * s) > 0.6; });
+    if (!next) break; path.push(next); n = next;
+  }
+  return path;
+}
+function updateCrumbs(){
+  const path = focusPath(), key = path.map(n => n.id + n.title).join('>');
+  if (key === crumbKey) return; crumbKey = key;
+  crumbsEl.textContent = '';
+  path.forEach((n, i) => {
+    if (i){ const sep = document.createElement('span'); sep.textContent = '\u203A'; sep.setAttribute('aria-hidden', 'true'); crumbsEl.appendChild(sep); }
+    const b = document.createElement('button'); b.textContent = n.title || 'Untitled'; b.onclick = () => flyTo(fitOf(n)); crumbsEl.appendChild(b);
+  });
+}
+function pick(n, wx, wy){
+  const r = n.rect;
+  if (mode === 'tree'){
+    if (n.children && (!n.parent || n.ko > 0.5)) for (const c of n.children){ const hit = pick(c, wx, wy); if (hit) return hit; }
+    return n.parent && wx >= r.x && wx <= r.x + r.w && wy >= r.y && wy <= r.y + r.h ? n : null;
+  } if (wx < r.x || wx > r.x + r.w || wy < r.y || wy > r.y + r.h) return null;
+  if (n.children && (!n.parent || openness(n, r.w * s, r.h * s) > 0.5)){
+    for (const c of n.children){ const hit = pick(c, wx, wy); if (hit) return hit; }
+  }
+  return n.parent ? n : null;
+}
+
+// ---------- Add, type, date, delete ----------
+const todayEl = $('today'), edName = $('edName'), edNote = $('edNote'), cal = $('cal');
+function addInside(parent){
+  const n = {title:'', priority:'normal', status:'todo'};
+  (parent.children = parent.children || []).push(n);
+  changed(true); setLimits(); flyTo(fitOf(parent)); startEdit(n, 'name');
+}
+function insertBefore(c){
+  const p = c.parent, m = {title:'', priority:'normal', status:'todo', children:[c]};
+  p.children[p.children.indexOf(c)] = m;
+  changed(true); setLimits(); flyTo(fitOf(m)); startEdit(m, 'name');
+}
+function setMode(next){
+  commitEdit(); closeCal(); const keep = active && active.parent ? active : DATA;
+  mode = next; $('btnMode').textContent = mode === 'tree' ? 'Nested view' : 'Branch view';
+  rebuild(); setLimits(); fly = null; pendingZ = 0; const f = fitOf(keep); s = f.s; tx = f.tx; ty = f.ty; save(); dirty = true;
+}
+$('btnMode').onclick = () => setMode(mode === 'tree' ? 'nested' : 'tree');
+$('btnMode').textContent = mode === 'tree' ? 'Nested view' : 'Branch view';
+function startEdit(n, kind){
+  commitEdit(); closeCal(); editing = {n, kind};
+  const el = kind === 'name' ? edName : edNote; el.value = (kind === 'name' ? n.title : n.note) || ''; el.hidden = false;
+  if (kind === 'name') el.placeholder = 'Name';
+  draw(); el.focus({preventScroll:true});
+}
+function commitEdit(){ if (!editing) return; editing = null; edName.hidden = true; edNote.hidden = true; dirty = true; }
+edName.addEventListener('input', () => { if (!editing) return; editing.n.title = edName.value; measure(editing.n); crumbKey = ''; changed(false); });
+edNote.addEventListener('input', () => { if (!editing) return; editing.n.note = edNote.value; changed(false); });
+for (const el of [edName, edNote]){
+  el.addEventListener('blur', () => { if (editing && document.activeElement !== el) commitEdit(); });
+  el.addEventListener('keydown', e => { if (e.key === 'Escape' || (e.key === 'Enter' && el === edName)){ e.preventDefault(); commitEdit(); canvas.focus(); } });
+}
+function removeNode(n){
+  const p = n.parent; p.children.splice(p.children.indexOf(n), 1); if (!p.children.length && p.parent) delete p.children;
+  commitEdit(); delArm = 0; changed(true); setLimits(); flyTo(fitOf(p));
+}
+function act(h, p){
+  const n = h.n;
+  if (h.kind !== 'del') delArm = 0;
+  if (h.kind === 'add') addInside(n);
+  else if (h.kind === 'insert') insertBefore(n);
+  else if (h.kind === 'title') startEdit(n, 'name');
+  else if (h.kind === 'note') startEdit(n, 'note');
+  else if (h.kind === 'date') openCal(n, p);
+  else if (h.kind === 'pri'){ n.priority = {normal:'high', high:'low', low:'normal'}[n.priority || 'normal']; changed(false); }
+  else if (h.kind === 'status'){ n.status = {todo:'doing', doing:'done', done:'todo'}[n.status || 'todo']; changed(false); }
+  else if (h.kind === 'del'){ if (delArm === n.id) removeNode(n); else { delArm = n.id; dirty = true; setTimeout(() => { if (delArm === n.id){ delArm = 0; dirty = true; } }, 3500); } }
+}
+// Small pop-up calendar: scroll or use the arrows to change month, tap a day to set the date
+function openCal(n, p){
+  const d = n.due ? new Date(n.due + 'T00:00') : new Date();
+  calFor = {n, y:d.getFullYear(), m:d.getMonth()}; renderCal(); cal.hidden = false;
+  const hgt = cal.offsetHeight || 250; let top = p.y - hgt - 16; if (top < 56) top = Math.min(p.y + 18, vh - hgt - 8);
+  cal.style.left = clamp(p.x - 112, 8, Math.max(8, vw - 232)) + 'px'; cal.style.top = Math.max(8, top) + 'px';
+}
+function closeCal(){ if (calFor){ calFor = null; cal.hidden = true; } }
+function shiftCal(k){ const d = new Date(calFor.y, calFor.m + k, 1); calFor.y = d.getFullYear(); calFor.m = d.getMonth(); renderCal(); }
+function renderCal(){
+  const {n, y, m} = calFor, mk = (tagName, cls, text) => { const el = document.createElement(tagName); if (cls) el.className = cls; el.textContent = text; return el; };
+  cal.textContent = '';
+  const head = mk('div', 'head', ''), prev = mk('button', '', '\u2039'), next = mk('button', '', '\u203A');
+  prev.setAttribute('aria-label', 'Previous month'); next.setAttribute('aria-label', 'Next month'); prev.onclick = () => shiftCal(-1); next.onclick = () => shiftCal(1);
+  head.append(prev, mk('b', '', new Date(y, m, 1).toLocaleDateString(undefined, {month:'long', year:'numeric'})), next);
+  const grid = mk('div', 'grid', ''); for (const w of ['S','M','T','W','T','F','S']) grid.appendChild(mk('span', '', w));
+  for (let i = 0; i < new Date(y, m, 1).getDay(); i++) grid.appendChild(mk('span', '', ''));
+  const days = new Date(y, m + 1, 0).getDate(), t = todayIso();
+  for (let d = 1; d <= days; d++){
+    const v = iso(new Date(y, m, d)), b = mk('button', v === n.due ? 'on' : v === t ? 'now' : '', String(d));
+    b.onclick = () => { n.due = v; changed(false); closeCal(); }; grid.appendChild(b);
+  }
+  const clear = mk('button', 'clear', 'No date'); clear.onclick = () => { delete n.due; changed(false); closeCal(); };
+  cal.append(head, grid, clear);
+}
+let calWheel = 0;
+cal.addEventListener('wheel', e => { e.preventDefault(); calWheel += e.deltaY; if (Math.abs(calWheel) > 50){ shiftCal(calWheel > 0 ? 1 : -1); calWheel = 0; } }, {passive:false});
+function closeSheets(){ todayEl.hidden = true; dirty = true; }
+$('tClose').onclick = closeSheets;
+let resetArmed = false;
+$('btnReset').onclick = e => {
+  if (!resetArmed){ resetArmed = true; e.target.textContent = 'Tap again to erase everything'; setTimeout(() => { resetArmed = false; e.target.textContent = 'Start over'; }, 4000); return; }
+  resetArmed = false; e.target.textContent = 'Start over'; nextId = 1; DATA = seed(); commitEdit(); closeCal(); closeSheets(); changed(true); setLimits(); flyTo(fitOf(DATA));
+};
+
+// ---------- Today ----------
+function leaves(n, out){ if (n.children) n.children.forEach(c => leaves(c, out)); else if (n.parent) out.push(n); return out; }
+function renderToday(){
+  const t = todayIso(), rank = n => (n.due && n.due < t) ? 0 : n.due === t ? 1 : n.priority === 'high' ? 2 : n.due ? 3 : 9;
+  const pr = {high:0, normal:1, low:2};
+  const all = leaves(DATA, []).filter(n => n.status !== 'done' && rank(n) < 9)
+    .sort((a, b) => rank(a) - rank(b) || (a.due || '9').localeCompare(b.due || '9') || pr[a.priority || 'normal'] - pr[b.priority || 'normal']);
+  const list = $('todayList'); list.textContent = '';
+  const clock = new Date(); clock.setSeconds(0, 0); clock.setMinutes(Math.ceil(clock.getMinutes() / 15) * 15);
+  const hm = d => d.toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'});
+  let used = 0, shown = 0;
+  $('todayDate').textContent = new Date().toLocaleDateString(undefined, {weekday:'long', month:'long', day:'numeric'});
+  for (const n of all){
+    const mins = n.est || 30; if (used + mins > 360 && shown) break;
+    const start = new Date(clock), end = new Date(clock.getTime() + mins * 6e4); clock.setTime(end.getTime()); used += mins; shown++;
+    const li = document.createElement('li'); li.style.setProperty('--c', `var(${n.color})`);
+    const go = document.createElement('button'); go.className = 'go';
+    const add = (cls, text) => { const el = document.createElement('span'); el.className = cls; el.textContent = text; go.appendChild(el); return el; };
+    add('time', `${hm(start)} to ${hm(end)}${n.est ? '' : ' (no estimate)'}`); add('name', n.title || 'Untitled'); add('path', pathOf(n));
+    const tags = add('tags', '');
+    if (n.due){ const d = document.createElement('span'); d.textContent = dueWords(n.due); if (n.due < t) d.className = 'late'; tags.appendChild(d); }
+    if (n.priority === 'high'){ if (n.due) tags.appendChild(document.createTextNode(' \u00B7 ')); const b = document.createElement('b'); b.textContent = 'High priority'; tags.appendChild(b); }
+    go.onclick = () => { todayEl.hidden = true; flyTo(fitOf(n)); };
+    const done = document.createElement('button'); done.className = 'done'; done.textContent = 'Done'; done.onclick = () => { n.status = 'done'; changed(false); };
+    li.append(go, done); list.appendChild(li);
+  }
+  const left = all.length - shown;
+  $('todayMore').textContent = !all.length ? 'Nothing is dated or marked high priority. Give a bubble a due date or high priority and it shows up here.'
+    : left ? `${left} more ${left === 1 ? 'task is' : 'tasks are'} in line and did not fit in six hours.` : '';
+}
+$('btnToday').onclick = () => { if (!todayEl.hidden) return closeSheets(); commitEdit(); closeCal(); renderToday(); todayEl.hidden = false; dirty = true; };
+
+// ---------- Input ----------
+const pts = new Map(); let down = null, holdTimer = 0;
+const pos = e => { const b = canvas.getBoundingClientRect(); return {x: e.clientX - b.left, y: e.clientY - b.top}; };
+const nodeAt = p => pick(DATA, (p.x - tx) / s, (p.y - ty) / s);
+canvas.addEventListener('pointerdown', e => {
+  commitEdit(); closeCal(); canvas.setPointerCapture(e.pointerId); const p = pos(e); pts.set(e.pointerId, p); fly = null; pendingZ = 0; clearTimeout(holdTimer);
+  down = pts.size === 1 ? {x:p.x, y:p.y, t:performance.now(), moved:false} : null;
+  if (down) holdTimer = setTimeout(() => { if (down && !down.moved){ const n = nodeAt(down); if (n){ down.moved = true; startEdit(n, 'name'); } } }, 520);
+  canvas.classList.add('dragging');
+});
+canvas.addEventListener('pointermove', e => {
+  if (!pts.has(e.pointerId)){ if (mode === 'tree' && e.pointerType === 'mouse'){ hover = pos(e); dirty = true; } return; }
+  const p = pos(e), prev = pts.get(e.pointerId);
+  if (pts.size === 1){
+    if (down && !down.moved && Math.hypot(p.x - down.x, p.y - down.y) <= 6){ return; }
+    if (down && !down.moved){ down.moved = true; clearTimeout(holdTimer); }
+    tx += p.x - prev.x; ty += p.y - prev.y; dirty = true;
+  } else if (pts.size === 2){
+    const other = [...pts.entries()].find(([id]) => id !== e.pointerId)[1];
+    const d0 = Math.hypot(prev.x - other.x, prev.y - other.y), d1 = Math.hypot(p.x - other.x, p.y - other.y);
+    const m0 = {x:(prev.x + other.x) / 2, y:(prev.y + other.y) / 2}, m1 = {x:(p.x + other.x) / 2, y:(p.y + other.y) / 2};
+    tx += m1.x - m0.x; ty += m1.y - m0.y;
+    if (d0 > 0) zoomAt(m1.x, m1.y, d1 / d0);
+    dirty = true;
+  }
+  pts.set(e.pointerId, p);
+});
+function lift(e){
+  if (!pts.has(e.pointerId)) return;
+  const p = pos(e), single = pts.size === 1; pts.delete(e.pointerId); clearTimeout(holdTimer);
+  if (!pts.size) canvas.classList.remove('dragging');
+  if (e.type === 'pointerup' && single && down && !down.moved && performance.now() - down.t < 500){
+    const b = hot.slice().reverse().find(h => p.x >= h.x0 && p.x <= h.x1 && p.y >= h.y0 && p.y <= h.y1);
+    if (b) act(b, p);
+    else { const hit = nodeAt(p); if (hit){ const f = fitOf(hit); if (Math.abs(Math.log(f.s / s)) > 0.08 || Math.hypot(f.tx - tx, f.ty - ty) > 24) flyTo(f); } }
+  }
+  down = null;
+}
+canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
+canvas.addEventListener('pointerleave', () => { if (hover){ hover = null; dirty = true; } });
+canvas.addEventListener('contextmenu', e => { e.preventDefault(); const n = nodeAt(pos(e)); if (n) startEdit(n, 'name'); });
+canvas.addEventListener('wheel', e => {
+  e.preventDefault(); fly = null;
+  const p = pos(e), unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? vh : 1;
+  pendingZ += -e.deltaY * unit * (e.ctrlKey ? 0.012 : 0.0022);
+  pendingZ = clamp(pendingZ, -2.5, 2.5); anchor = p; dirty = true;
+}, {passive:false});
+function nudge(dir){ fly = null; anchor = {x: vw / 2, y: (vh + TOP - BOTTOM) / 2}; pendingZ += dir * 0.7; dirty = true; }
+$('btnIn').onclick = () => nudge(1);
+$('btnOut').onclick = () => nudge(-1);
+$('btnAll').onclick = () => flyTo(fitOf(DATA));
+addEventListener('keydown', e => {
+  if (e.key === 'Escape' && (calFor || !todayEl.hidden)){ closeCal(); closeSheets(); canvas.focus(); return; }
+  if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target.tagName)) return;
+  const k = e.key, step = 80;
+  if (k === '+' || k === '=') nudge(1);
+  else if (k === '-' || k === '_') nudge(-1);
+  else if (k === '0' || k === 'Home') flyTo(fitOf(DATA));
+  else if (k === 'Escape'){ const path = focusPath(); flyTo(fitOf(path[Math.max(0, path.length - 2)])); }
+  else if (k === 'ArrowLeft'){ tx += step; dirty = true; }
+  else if (k === 'ArrowRight'){ tx -= step; dirty = true; }
+  else if (k === 'ArrowUp'){ ty += step; dirty = true; }
+  else if (k === 'ArrowDown'){ ty -= step; dirty = true; }
+  else return;
+  if (k.startsWith('Arrow')){ fly = null; e.preventDefault(); }
+});
+
+// ---------- Loop ----------
+// Wheel zoom steers: scrolling in heads for the bubble under the pointer until it is framed, scrolling out heads for the one around it.
+function steer(st){
+  const under = nodeAt(anchor); let a = under;
+  if (st < 0){ a = under || DATA; while (a.parent && fitOf(a).s >= s * 0.98) a = a.parent; }
+  const T = a ? fitOf(a) : null, rem = T ? Math.log(T.s / s) : 0;
+  if (!T || (st > 0 ? rem <= 0.02 : rem >= -0.02)) return zoomAt(anchor.x, anchor.y, Math.exp(st));
+  const f = Math.min(1, st / rem), s0 = s;
+  if (Math.abs(T.s - s0) / s0 < 0.02){ s += (T.s - s0) * f; tx += (T.tx - tx) * f; ty += (T.ty - ty) * f; }
+  else {
+    const qx = (tx * T.s - T.tx * s0) / (T.s - s0), qy = (ty * T.s - T.ty * s0) / (T.s - s0);
+    s = s0 * Math.pow(T.s / s0, f); tx = qx - (qx - tx) * s / s0; ty = qy - (qy - ty) * s / s0;
+  }
+  dirty = true;
+}
+function resize(first){
+  const b = canvas.getBoundingClientRect(), ow = vw, oh = vh;
+  vw = b.width; vh = b.height; dpr = Math.min(3, devicePixelRatio || 1);
+  canvas.width = Math.round(vw * dpr); canvas.height = Math.round(vh * dpr);
+  setLimits();
+  if (first || !ow){ const f = fitOf(DATA); s = f.s; tx = f.tx; ty = f.ty; }
+  else { tx += (vw - ow) / 2; ty += (vh - oh) / 2; }
+  dirty = true;
+}
+function frame(now){
+  if (fly) stepFly(now);
+  if (Math.abs(pendingZ) > 0.0008){ const st = reduce.matches ? pendingZ : pendingZ * 0.2; steer(st); pendingZ -= st; }
+  else pendingZ = 0;
+  if (dirty){ dirty = false; draw(); }
+  requestAnimationFrame(frame);
+}
+function restyle(){ readColors(); measure(DATA); dirty = true; }
+
+readColors(); rebuild();
+resize(true);
+new ResizeObserver(() => resize(false)).observe(canvas);
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change', restyle);
+new MutationObserver(restyle).observe(document.documentElement, {attributes:true, attributeFilter:['data-theme']});
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(restyle);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
