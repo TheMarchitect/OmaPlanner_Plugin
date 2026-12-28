@@ -1,6 +1,7 @@
 import QtQuick
 import qs.Commons as Commons
 import qs.Ui
+import "lib"
 
 // The bar icon. One click drops the planner down, a second puts it away.
 BarWidget {

@@ -1,5 +1,5 @@
 // node tests/engine.test.cjs
-const assert = require("assert"), E = require("../Engine.js")
+const assert = require("assert"), E = require("../lib/Engine.js")
 const make = () => { const e = E.create(t => t.length * 0.6); e.reset("Welcome", "note", "Everything"); e.resize(1300, 540); return e }
 const near = (a, b, m) => assert(Math.abs(a - b) < 1e-6 * Math.max(1, Math.abs(b)), `${m}: ${a} vs ${b}`)
 

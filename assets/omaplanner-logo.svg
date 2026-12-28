@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="OmaPlanner">
+  <rect width="128" height="128" rx="22" fill="#2D353B"/>
+  <rect x="16.0" y="16.0" width="96.0" height="96.0" rx="6.7" fill="none" stroke="#D3C6AA" stroke-width="4.0"/>
+  <rect x="32.3" y="35.2" width="48.0" height="6.7" fill="#D3C6AA"/>
+  <rect x="50.6" y="50.6" width="48.0" height="48.0" rx="3.4" fill="none" stroke="#D3C6AA" stroke-width="2.8"/>
+  <rect x="58.7" y="60.2" width="24.0" height="3.4" fill="#D3C6AA"/>
+  <rect x="67.8" y="67.8" width="24.0" height="24.0" rx="1.7" fill="none" stroke="#D3C6AA" stroke-width="2.0"/>
+  <rect x="71.9" y="72.6" width="12.0" height="1.7" fill="#D3C6AA"/>
+  <rect x="76.5" y="76.5" width="12.0" height="12.0" rx="1.0" fill="#7FBBB3" stroke="#D3C6AA" stroke-width="1.6"/>
+</svg>

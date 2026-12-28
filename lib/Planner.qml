@@ -40,7 +40,7 @@ Item {
   Component.onCompleted: if (shown) start()
   Component.onDestruction: if (dirty) flush()
 
-  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+  Commons.Translations { id: strings; directory: Qt.resolvedUrl("../i18n") }
   Store { id: store }
   Timer { id: saveTimer; interval: 300; onTriggered: root.flush() }
   Timer { id: resetTimer; interval: 4000; onTriggered: root.resetArmed = false }

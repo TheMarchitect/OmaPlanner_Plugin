@@ -4,7 +4,7 @@ import qs.Commons as Commons
 import "Engine.js" as Engine
 
 // The zoomable sheet: draws the map, and turns clicks, drags, scrolling and
-// typing into changes on it. Behavior follows app/index.html.
+// typing into changes on it. Behavior follows docs/web-version/index.html.
 Item {
   id: map
 
