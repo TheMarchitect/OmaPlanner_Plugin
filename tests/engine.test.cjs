@@ -68,8 +68,9 @@ for (const mode of ["nested", "tree"]) { // wheel zoom goes in to the container 
   const e = make(), now = new Date(2026, 11, 28, 9, 7); e.remove(e.root.children[0])
   const add = o => Object.assign(e.addInside(e.root), o)
   add({ title: "later", due: "2027-01-05" }); add({ title: "high", priority: "high" }); add({ title: "today", due: "2026-12-28" }); add({ title: "late", due: "2026-12-01" }); add({ title: "done", due: "2026-12-01", status: "done" }); add({ title: "plain" })
-  let t = e.today(now); assert.equal(t.items.map(i => i.node.title).join(), "late,today,high,later"); assert.equal(t.items[0].start.getMinutes(), 15); assert.equal(t.overdue, 1); assert.equal(t.due, 1)
-  for (let i = 0; i < 20; i++) add({ due: "2026-12-28" }); t = e.today(now); assert.equal(t.items.length, 12); assert.equal(t.left, 12)
+  let t = e.today(now); assert.equal(t.items.map(i => i.node.title).join(), "late,today,high"); assert.equal(t.items[0].start.getMinutes(), 15); assert.equal(t.overdue, 1); assert.equal(t.due, 1)
+  for (let i = 0; i < 20; i++) add({ due: "2026-12-28" }); t = e.today(now); assert.equal(t.items.length, 12); assert.equal(t.left, 11)
+  const h = e.root.children[1]; h.due = "2026-12-29"; e.root.children.forEach(n => { if (n !== h) n.status = "done" }); assert(!e.today(now).items.some(i => i.node === h)); assert(e.today(new Date(2026, 11, 29, 9)).items.some(i => i.node === h)) // moved to tomorrow: gone today, back tomorrow
 }
 assert.equal(E.dayDiff("2026-03-09", new Date(2026, 2, 8, 23)), 1) // across a clock change
 console.log("engine ok")

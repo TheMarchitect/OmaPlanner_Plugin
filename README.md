@@ -18,13 +18,15 @@
   </p>
 </div>
 
-![Moving through the canvas, from every project down to one note and back](docs/assets/readme/zoom.gif)
+![Moving through the canvas, from every project down four levels to one note, and back](docs/assets/readme/zoom.gif)
 
 ## Meet OmaPlanner
 
 OmaPlanner is like an infinite canvas for your brain-dump. Get every project, idea and note out of your head and onto one map.
 
-Every container holds more containers, so there is always room for the next thought.
+Every container opens into more containers, as deep as you want to go. Zoom in to work on one step, and zoom out to see everything.
+
+Give anything a due date, then mark what matters most as high priority. **OmaPlanner pulls it all into one Today list, across every project.**
 
 I don't know if something like this already exists. I didn't look. I just built it.
 
@@ -110,7 +112,9 @@ Each project shows how much of it is done, counted from the tasks inside.
 
 ![The Today list](docs/assets/readme/today.png)
 
-**Today** picks what to work on next, from every project at once. Overdue tasks come first, then tasks due today, then high priority, then the next dates.
+**Today** picks what to work on next, from every project at once. Overdue tasks come first, then tasks due today, then high priority tasks with no date.
+
+Move a due date into the future and the task leaves the list. It comes back on its day.
 
 It lays them against the clock from now, 30 minutes each, up to six hours. Click **Done** to check one off.
 

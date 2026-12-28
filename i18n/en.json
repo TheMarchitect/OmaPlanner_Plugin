@@ -45,7 +45,7 @@
   "today.done": "Done",
   "today.span": "%1 to %2",
   "today.high": "High priority",
-  "today.none": "Nothing is dated or marked high priority. Give a container a due date or high priority and it shows up here.",
+  "today.none": "Nothing for today. A container shows up here on its due date, or right away if you mark it high priority with no date.",
   "today.left": { "one": "%1 more task is in line and did not fit in six hours.", "other": "%1 more tasks are in line and did not fit in six hours." },
   "today.rule": "Laid end to end from now, up to six hours. A task with no estimate counts as 30 minutes.",
   "calendar.clear": "No date"
