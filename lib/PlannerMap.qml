@@ -281,19 +281,7 @@ Item {
   function wrapped(n, chars, need) {
     var key = chars.toFixed(2) + "|" + Style.font.family
     if (n.wrap && n.wrap.key === key && n.wrap.note === n.note && n.wrap.need >= need) return n.wrap.lines
-    var lines = [], text = n.note, at = 0
-    while (at <= text.length && lines.length < need) {
-      var stop = text.indexOf("\n", at)
-      if (stop < 0) stop = text.length
-      // No more of a paragraph than could fill the lines left.
-      var words = text.slice(at, Math.min(stop, at + Math.ceil(chars * 8 * (need - lines.length)) + 200)).split(/\s+/), cur = ""
-      for (var i = 0; i < words.length && lines.length < need; i++) {
-        var test = cur ? cur + " " + words[i] : words[i]
-        if (cur && textWidth(test, 1, false) > chars) { lines.push(cur); cur = words[i] } else cur = test
-      }
-      if (lines.length < need) lines.push(cur)
-      at = stop + 1
-    }
+    var lines = Engine.wrapText(n.note, chars, need, function(t) { return textWidth(t, 1, false) })
     n.wrap = { key: key, note: n.note, need: need, lines: lines }
     return lines
   }

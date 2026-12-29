@@ -72,5 +72,15 @@ for (const mode of ["nested", "tree"]) { // wheel zoom goes in to the container 
   for (let i = 0; i < 20; i++) add({ due: "2026-12-28" }); t = e.today(now); assert.equal(t.items.length, 12); assert.equal(t.left, 11)
   const h = e.root.children[1]; h.due = "2026-12-29"; e.root.children.forEach(n => { if (n !== h) n.status = "done" }); assert(!e.today(now).items.some(i => i.node === h)); assert(e.today(new Date(2026, 11, 29, 9)).items.some(i => i.node === h)) // moved to tomorrow: gone today, back tomorrow
 }
+{ // notes wrap, and long paths and links break instead of running out of the container
+  const w = t => t.length, path = "`~/Claude/Cowork/Clients/content/video-scripts/company-values-exercise-script.md`"
+  const l = E.wrapText("The script is at\n" + path, 30, 99, w)
+  assert(l.every(x => x.length <= 30)); assert.equal(l.slice(1).join(""), path); assert(l[1].endsWith("/"))
+  assert.deepEqual(E.wrapText("one two three\n\nfour", 8, 99, w), ["one two", "three", "", "four"])
+  assert.deepEqual(E.wrapText("one two three\n\nfour", 8, 2, w), ["one two", "three"])
+  assert.equal(E.wrapText("x".repeat(100), 30, 99, w).length, 4); assert.equal(E.wrapText("abc", 0.5, 99, w).join(""), "abc")
+  assert.equal(E.wrapText("x".repeat(1000000), 30, 20, w).length, 20)
+  assert(E.wrapText("😀".repeat(20), 7, 99, w).every(x => x.length % 2 === 0))
+}
 assert.equal(E.dayDiff("2026-03-09", new Date(2026, 2, 8, 23)), 1) // across a clock change
 console.log("engine ok")
