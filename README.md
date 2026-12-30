@@ -18,7 +18,7 @@
   </p>
 </div>
 
-![Moving through the canvas, from every project down four levels to one note, and back](docs/assets/readme/zoom.gif)
+![A three-minute walkthrough of every feature, with captions](docs/assets/readme/walkthrough.gif)
 
 ## Meet OmaPlanner
 
@@ -74,6 +74,8 @@ To close it, click anywhere outside, press **Escape**, or click the icon again. 
 The pictures on this page show a sample map.
 
 ## Infinite Canvas
+
+![Moving through the canvas, from every project down four levels to one note, and back](docs/assets/readme/zoom.gif)
 
 The canvas grows as you add to it. A project holds tasks, a task holds steps, and a step holds anything you like.
 
