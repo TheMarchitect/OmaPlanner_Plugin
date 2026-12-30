@@ -106,6 +106,8 @@ Go inside a container and click the space under its name to write. Write as much
 
 You can also hold the mouse button on a container for a moment, then drag it into another one.
 
+![Dragging the progress bar, marking a chapter done, then bringing it back from Finished](docs/assets/readme/progress.gif)
+
 **Drag the bar** on a container to show how far along it is. A rough guess is enough. A container that holds others fills its own bar: the average of what is inside.
 
 ## Finished
