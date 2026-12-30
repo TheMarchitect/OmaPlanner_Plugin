@@ -34,8 +34,6 @@ I don't know if something like this already exists. I didn't look. I just built 
 
 I'm not a developer. I think visually, and I wanted one place to hold everything I'm working on.
 
-I described it to Claude, Claude wrote the code, and now it drops down from the top of my screen. We live in a world of creation, and you can do this too.
-
 <p align="center">· · ───────── ▣ ───────── · ·</p>
 
 You have ideas in your head right now. **Dump them all on the canvas, pick one, and start it today.**
