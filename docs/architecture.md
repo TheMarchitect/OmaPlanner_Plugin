@@ -10,7 +10,8 @@
 | `Engine.js` | The map itself: containers, layout, zooming, the Today order, the file format. No Qt |
 | `Store.qml` | Reads and writes the files on disk |
 | `HeroTitle.qml` | The title and its boxes |
-| `TodaySheet.qml` | The Today list |
+| `SideSheet.qml` | The panel and cards that Today, Finished and Search share |
+| `TodaySheet.qml`, `FinishedSheet.qml`, `SearchSheet.qml` | The three lists. QML gives list rows a copy of each container, so the map looks up the real one by `id` |
 | `CalendarCard.qml` | The date picker |
 | `ArcText.qml`, `Arc.js` | Curved text, from Omarchy |
 
@@ -41,6 +42,8 @@ A file that will not parse is copied to `map.damaged.json`, and the backup is lo
 
 - `mode` is `nested` or `tree`.
 - `color` is `--c1` to `--c4`, on top-level containers only. The rest take their parent's.
-- `priority` is `high`, `normal` or `low`. `status` is `todo`, `doing` or `done`.
+- `priority` is `high`, `normal` or `low`. `status` is `done` or left out.
+- `progress` is 5 to 100, set on the slider. A container that holds others ignores it and shows the average of them.
+- Finished and deleted containers stay in `children`, in place, and are kept off the canvas. Finished ones have `status` `done` and `doneAt`. Deleted ones have `deletedAt`, and `held` lists the ids that moved up when it went. In `Engine.js`, `kids` is everything and `children` is only what is on the canvas.
 - `camera` is what is in the middle of the window, and the zoom compared with the whole map.
-- `est` is a task's length in minutes, used by Today. There is no button for it yet.
+- `est` is a task's length in minutes, used by Today. Left out, it counts as 30.

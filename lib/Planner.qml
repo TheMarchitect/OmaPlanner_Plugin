@@ -10,7 +10,7 @@ Item {
   property bool shown: false
   property bool dirty: false
   property bool resetArmed: false
-  property bool todayOpen: false
+  property string side: ""          // the list that is open: "today", "finished", "search"
   property var plan: ({ items: [], left: 0, overdue: 0, due: 0 })
   readonly property color ink: Commons.Color.popups.text
   readonly property color dim: Util.mix(Commons.Color.popups.background, ink, 0.55)
@@ -24,8 +24,8 @@ Item {
     refreshPlan(); hero.dive()
   }
   function finish() {
-    calendar.node = null; todayOpen = false; resetArmed = false
-    map.stopEdit()
+    calendar.node = null; side = ""; resetArmed = false
+    map.stopEdit(); map.cancelCarry()
     flush()
   }
   function flush() {
@@ -34,6 +34,11 @@ Item {
     dirty = false
   }
   function refreshPlan() { if (map.engine && map.engine.root) plan = map.engine.today(new Date()) }
+  function showSide(name) {
+    calendar.node = null; map.stopEdit(); map.cancelCarry(); refreshPlan()
+    side = side === name ? "" : name
+    if (!side) map.forceActiveFocus()
+  }
   function whole() { calendar.node = null; map.wholeMap() }
 
   onShownChanged: shown ? start() : finish()
@@ -59,11 +64,13 @@ Item {
 
   Keys.onPressed: function(event) {
     if (event.key === Qt.Key_Escape) {
-      if (calendar.node || root.todayOpen) { calendar.node = null; root.todayOpen = false }
+      if (map.carry) map.cancelCarry()
+      else if (calendar.node || root.side) { calendar.node = null; root.side = ""; map.forceActiveFocus() }
       else root.closeRequested()
       event.accepted = true
       return
     }
+    if (event.key === Qt.Key_F && event.modifiers === Qt.ControlModifier) { if (root.side !== "search") root.showSide("search"); event.accepted = true; return }
     if (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier) || map.editing) return
     var k = event.key, e = map.engine
     if (k === Qt.Key_Plus || k === Qt.Key_Equal) map.nudge(1)
@@ -160,15 +167,14 @@ Item {
       }
     }
 
-    TodaySheet {
-      id: today
-      visible: root.todayOpen
+    Item {
+      id: sides
       anchors { right: parent.right; top: parent.top; bottom: parent.bottom; margins: Style.space(8) }
       width: Math.min(Style.space(350), parent.width - Style.space(16))
-      strings: strings
-      map: map
-      plan: root.plan
-      onCloseRequested: root.todayOpen = false
+      visible: root.side !== ""
+      TodaySheet { anchors.fill: parent; visible: root.side === "today"; strings: strings; map: map; plan: root.plan; onCloseRequested: root.showSide("") }
+      FinishedSheet { anchors.fill: parent; visible: root.side === "finished"; strings: strings; map: map; onCloseRequested: root.showSide("") }
+      SearchSheet { anchors.fill: parent; visible: root.side === "search"; strings: strings; map: map; onCloseRequested: root.showSide("") }
     }
 
     CalendarCard {
@@ -210,17 +216,14 @@ Item {
         foreground: root.resetArmed ? Commons.Color.urgent : root.dim
         onClicked: {
           if (!root.resetArmed) { root.resetArmed = true; resetTimer.restart(); return }
-          root.resetArmed = false; calendar.node = null; root.todayOpen = false
+          root.resetArmed = false; calendar.node = null; root.side = ""
           store.keepCopyBeforeReset(map.engine.serialize())
           map.fresh(); root.flush(); root.refreshPlan()
         }
       }
-      Button {
-        text: strings.t("button.today")
-        bordered: true
-        selected: root.todayOpen
-        onClicked: { calendar.node = null; map.stopEdit(); root.refreshPlan(); root.todayOpen = !root.todayOpen }
-      }
+      Button { text: strings.t("button.search"); bordered: true; selected: root.side === "search"; onClicked: root.showSide("search") }
+      Button { text: strings.t("button.finished"); bordered: true; selected: root.side === "finished"; onClicked: root.showSide("finished") }
+      Button { text: strings.t("button.today"); bordered: true; selected: root.side === "today"; onClicked: root.showSide("today") }
     }
   }
 }

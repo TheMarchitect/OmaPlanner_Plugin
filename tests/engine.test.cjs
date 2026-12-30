@@ -5,7 +5,7 @@ const near = (a, b, m) => assert(Math.abs(a - b) < 1e-6 * Math.max(1, Math.abs(b
 
 { // round trip keeps everything, including the camera
   const e = make(), a = e.addInside(e.root); a.title = "Work <img src=x>"; a.due = "2026-12-28"; a.priority = "high"
-  const b = e.addInside(a); b.title = "Call"; b.note = "line 1\nline 2"; b.status = "doing"
+  const b = e.addInside(a); b.title = "Call"; b.note = "line 1\nline 2"; b.progress = 40
   e.jump(e.fitOf(b)); const text = e.serialize(), f = make(); f.restore(text); f.applyCamera()
   assert.equal(f.serialize().length, text.length); near(f.s, e.s, "s"); near(f.tx, e.tx, "tx"); near(f.ty, e.ty, "ty")
   assert.equal(f.focusPath().map(n => n.title).join(">"), "Everything>Work <img src=x>>Call")
@@ -70,7 +70,7 @@ for (const mode of ["nested", "tree"]) { // wheel zoom goes in to the container 
   add({ title: "later", due: "2027-01-05" }); add({ title: "high", priority: "high" }); add({ title: "today", due: "2026-12-28" }); add({ title: "late", due: "2026-12-01" }); add({ title: "done", due: "2026-12-01", status: "done" }); add({ title: "plain" })
   let t = e.today(now); assert.equal(t.items.map(i => i.node.title).join(), "late,today,high"); assert.equal(t.items[0].start.getMinutes(), 15); assert.equal(t.overdue, 1); assert.equal(t.due, 1)
   for (let i = 0; i < 20; i++) add({ due: "2026-12-28" }); t = e.today(now); assert.equal(t.items.length, 12); assert.equal(t.left, 11)
-  const h = e.root.children[1]; h.due = "2026-12-29"; e.root.children.forEach(n => { if (n !== h) n.status = "done" }); assert(!e.today(now).items.some(i => i.node === h)); assert(e.today(new Date(2026, 11, 29, 9)).items.some(i => i.node === h)) // moved to tomorrow: gone today, back tomorrow
+  const h = e.root.children[1]; h.due = "2026-12-29"; e.root.children.slice().forEach(n => { if (n !== h) e.finish(n) }); assert(!e.today(now).items.some(i => i.node === h)); assert(e.today(new Date(2026, 11, 29, 9)).items.some(i => i.node === h)) // moved to tomorrow: gone today, back tomorrow
 }
 { // notes wrap, and long paths and links break instead of running out of the container
   const w = t => t.length, path = "`~/Claude/Cowork/Clients/content/video-scripts/company-values-exercise-script.md`"
@@ -81,6 +81,53 @@ for (const mode of ["nested", "tree"]) { // wheel zoom goes in to the container 
   assert.equal(E.wrapText("x".repeat(100), 30, 99, w).length, 4); assert.equal(E.wrapText("abc", 0.5, 99, w).join(""), "abc")
   assert.equal(E.wrapText("x".repeat(1000000), 30, 20, w).length, 20)
   assert(E.wrapText("😀".repeat(20), 7, 99, w).every(x => x.length % 2 === 0))
+}
+{ // progress: a slider on what holds nothing, the average on what does, finished ones included
+  const e = make(), p = e.root.children[0], a = e.addInside(p), b = e.addInside(p)
+  assert(p.auto && !a.auto); assert(e.setProgress(a, 52)); assert(!e.setProgress(a, 50)); e.stats(); assert.equal(a.pct, 50); assert.equal(p.pct, 25)
+  e.setProgress(a, 100); e.setProgress(b, 98); e.stats(); assert.equal(p.pct, 100); b.progress = 99.4; e.stats(); assert.equal(p.pct, 99)
+  e.setProgress(a, -20); assert.equal(a.progress, undefined); e.setProgress(b, 0); e.finish(b); assert.equal(p.pct, 50); assert.equal(p.children.length, 1)
+}
+{ // finished leaves the canvas with all it holds, survives a save, and comes back to the same place
+  const e = make(), p = e.root.children[0], [a, b, c] = ["a", "b", "c"].map(t => { const n = e.addInside(p); n.title = t; return n })
+  const inner = e.addInside(b); inner.title = "inner"; inner.progress = 30
+  e.finish(a, new Date(1e12)); e.finish(b, new Date(2e12)); assert.equal(p.children.map(n => n.title).join(), "c")
+  assert.equal(e.search("inner", 9).length, 0); assert.equal(e.today(new Date()).items.length, 0)
+  const f = make(); f.restore(e.serialize()); assert.equal(f.filed().done.map(n => n.title).join(), "b,a")
+  f.filed().done.forEach(n => f.putBack(n)); const q = f.root.children[0]
+  assert.equal(q.children.map(n => n.title).join(), "a,b,c"); assert.equal(q.children[1].children[0].progress, 30); assert.equal(f.filed().done.length, 0)
+  e.finish(c); assert(!p.children && p.auto && p.pct === 100); e.addInside(p); assert.equal(p.children.length, 1)
+}
+{ // an older map's done tasks show up as finished; odd new fields are dropped
+  const e = make(); e.restore(JSON.stringify({ v: 1, tree: { title: "r", children: [{ title: "old", status: "done" }, { title: "x", status: "doing", progress: "5", doneAt: 4, held: "no" }, { title: "y", progress: 900 }] } }))
+  assert.equal(e.filed().done[0].title, "old"); const [x, y] = e.root.children; assert(!x.progress && !x.doneAt && !x.held && !x.status); assert.equal(y.progress, 100)
+}
+{ // deleted: what it held moves up, and all of it goes back together
+  const e = make(), p = e.root.children[0], a = e.addInside(p); a.title = "a"; const z = e.addInside(p); z.title = "z"
+  const k = [e.addInside(a), e.addInside(a)]; k[0].title = "k0"; k[1].title = "k1"
+  assert.equal(e.remove(a), p); assert.equal(p.children.map(n => n.title).join(), "k0,k1,z")
+  const f = make(); f.restore(e.serialize()); const d = f.filed().deleted[0], q = f.root.children[0]; assert.equal(d.title, "a")
+  f.putBack(d); assert.equal(q.children.map(n => n.title).join(), "a,z"); assert.equal(d.children.map(n => n.title).join(), "k0,k1")
+  e.remove(e.addInside(p)); assert.equal(e.filed().deleted.length, 1) // nothing in it, nothing kept
+  e.stats(); assert.equal(p.pct, 0)
+}
+{ // move: into anything but itself, its own contents or where it already is
+  const e = make(), p = e.root.children[0], a = e.addInside(p), b = e.addInside(a), top = e.addInside(e.root)
+  assert(!e.move(p, b) && !e.move(p, p) && !e.move(a, p) && !e.canMove(a, null))
+  assert(e.move(a, top)); assert(!p.children && !p.kids); assert.equal(a.parent, top); assert.equal(b.color, top.color)
+  assert(e.move(b, e.root)); assert.equal(b.depth, 1); assert(!a.children); e.setMode("tree"); assert(isFinite(e.s))
+}
+{ // branch view: diving into a container opens its branches, however many there are
+  const e = make(), p = e.root.children[0]; for (let i = 0; i < 20; i++) e.addInside(p); e.setMode("tree")
+  e.jump(e.fitOf(p)); e.computeOpen(e.root); assert(p.ko > 0.9); assert.equal(e.byId(p.id), p); assert.equal(e.byId(-1), null)
+}
+{ // search: every word, names before notes
+  const e = make(), a = e.addInside(e.root), b = e.addInside(a); a.title = "Red Boat"; a.note = "x"; b.title = "Car"; b.note = "a red\nboat trip"
+  assert.equal(e.search("boat RED", 9).map(n => n.title).join(), "Red Boat,Car"); assert.equal(e.search("  ", 9).length, 0); assert.equal(e.search("boat", 1).length, 1)
+}
+{ // today lists a dated container even when it holds others
+  const e = make(), p = e.root.children[0], now = new Date(2026, 11, 30, 9); e.addInside(p); p.due = "2026-12-30"
+  const t = e.today(now); assert.equal(t.due, 1); assert.equal(t.items[0].node, p)
 }
 assert.equal(E.dayDiff("2026-03-09", new Date(2026, 2, 8, 23)), 1) // across a clock change
 console.log("engine ok")

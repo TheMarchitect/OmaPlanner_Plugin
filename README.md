@@ -10,7 +10,7 @@
     <a href="#install-update-uninstall">Install</a> ·
     <a href="#infinite-canvas">Infinite canvas</a> ·
     <a href="#brain-dump">Brain-dump</a> ·
-    <a href="#notes-dates-status">Notes</a> ·
+    <a href="#notes-dates-progress">Notes</a> ·
     <a href="#branch-view">Branch view</a> ·
     <a href="#today">Today</a> ·
     <a href="#themes">Themes</a> ·
@@ -89,20 +89,34 @@ Click the plus, type a name, press **Enter**, and the idea is out of your head. 
 
 Try a container called Someday for loose ideas. When you're ready to start one, add the first steps inside.
 
-## Notes, Dates, Status
+## Notes, Dates, Progress
 
 ![Picking a due date](docs/assets/readme/calendar.png)
 
-Go inside a container and click the space under its name to write. Write as much as you like. The small buttons along the bottom set four things:
+Go inside a container and click the space under its name to write. Write as much as you like. The small buttons along the bottom do the rest:
 
 | Button | What it does |
 | --- | --- |
 | **Date** | Opens a calendar to pick a due date. |
 | **Normal** | Changes the priority: normal, high or low. |
-| **Not started** | Changes the status: not started, in progress or done. Shown on containers with nothing inside. |
+| **30 min** | Changes how long it should take, from 15 minutes to 4 hours. Today uses it. |
+| **Move** | Picks the container up. Click where it should go. You can zoom and drag on the way. |
+| **Done** | Files it under **Finished**, with everything in it. |
 | **Delete** | Asks for a second click, then deletes that one container. Everything in it moves up a level. |
 
-Each project shows how much of it is done, counted from the tasks inside.
+You can also hold the mouse button on a container for a moment, then drag it into another one.
+
+**Drag the bar** on a container to show how far along it is. A rough guess is enough. A container that holds others fills its own bar: the average of what is inside.
+
+## Finished
+
+**Finished** lists what you have done, newest first. Click **Undone** and a container goes back where it was, progress and all.
+
+Containers you deleted are listed below, with a **Put back** button.
+
+## Search
+
+**Search** finds a word in any name or note. Click a result to fly there.
 
 ## Branch View
 
@@ -114,13 +128,13 @@ Each project shows how much of it is done, counted from the tasks inside.
 
 ![The Today list](docs/assets/readme/today.png)
 
-**Today** picks single tasks to work on next, from every project at once. A task is any container with nothing inside it.
+**Today** picks what to work on next, from every project at once.
 
 Overdue tasks come first, then tasks due today, then high priority tasks with no date.
 
 Move a due date into the future and the task leaves the list. It comes back on its day.
 
-It lays them against the clock from now, 30 minutes each, up to six hours. Click **Done** to check one off.
+It lays them against the clock from now, 30 minutes each unless you set another time, up to six hours. Click **Done** to check one off.
 
 ## Themes
 
@@ -160,7 +174,8 @@ Everything works with the mouse. These keys work too while the planner is open:
 | **+** and **−** | Zoom in and out |
 | **Arrow keys** | Move around |
 | **0** or **Home** | See the whole map |
-| **Escape** | Stop typing, close the calendar or Today, then close the planner |
+| **Ctrl + F** | Search |
+| **Escape** | Stop typing or moving, close the calendar or a list, then close the planner |
 
 OmaPlanner does not change your Omarchy shortcuts. To open it with **Alt + P**, add this line to `~/.config/hypr/bindings.lua`:
 

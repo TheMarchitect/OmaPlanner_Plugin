@@ -26,6 +26,8 @@ Item {
   property var hot: []
   property var hover: null
   property int delArm: 0
+  property var carry: null          // { n, held }: being moved; held while the button is down
+  property var sliding: null        // the progress bar being dragged
   property string crumbKey: ""
 
   signal changed()
@@ -58,7 +60,7 @@ Item {
     loaded()
   }
   function loaded() {
-    mode = engine.mode; crumbKey = ""; delArm = 0
+    mode = engine.mode; crumbKey = ""; delArm = 0; carry = null; sliding = null
     if (engine.vw > 0) { engine.setLimits(); engine.applyCamera() }
     revision++; fit(); repaint()
   }
@@ -70,7 +72,9 @@ Item {
     if (structural) crumbKey = ""
     engine.stats(); revision++; repaint(); changed()
   }
-  function flyTo(n) { engine.flyTo(engine.fitOf(n), Date.now(), animate); kick(); repaint() }
+  // The lists hand back copies of containers, so find the real one before using it.
+  function live(n) { return engine.byId(n.id) || engine.root }
+  function flyTo(n) { n = live(n); engine.flyTo(engine.fitOf(n), Date.now(), animate); kick(); repaint() }
   function wholeMap() { stopEdit(); flyTo(engine.root) }
   function nudge(dir) { engine.wheel(width / 2, height / 2, dir * 0.7); kick() }
   function toggleMode() {
@@ -79,7 +83,38 @@ Item {
     mode = engine.mode; touched(true)
   }
   function setDue(n, value) { if (value) n.due = value; else delete n.due; touched(false) }
-  function markDone(n) { n.status = "done"; touched(false) }
+  // After something leaves or comes back the rest is laid out again, so frame what you were in.
+  function settle(near) {
+    var a = engine.active
+    for (var p = a; p; p = p.parent) if (Engine.filed(p)) a = null
+    flyTo(near || a || engine.root)
+  }
+  function markDone(n) {
+    n = live(n)
+    if (!n.parent) return
+    stopEdit(); carry = null
+    var a = engine.active, inside = false
+    for (var p = a; p; p = p.parent) if (p === n) inside = true
+    engine.finish(n); touched(true); settle(inside ? n.parent : null)
+  }
+  function putBack(n) { n = live(n); if (!n.parent) return; stopEdit(); carry = null; engine.putBack(n); touched(true); flyTo(n) }
+
+  // ---- moving a container into another ----
+  // Where it would land from here, or null when it cannot go there.
+  function dropAt(x, y) {
+    var to = engine.nodeAt(x, y) || engine.root
+    return engine.canMove(carry.n, to) ? to : null
+  }
+  function drop(x, y) {
+    var n = carry.n, to = dropAt(x, y)
+    carry = null
+    if (to && engine.move(n, to)) { touched(true); flyTo(to) } else repaint()
+  }
+  function cancelCarry() { carry = null; repaint() }
+  function slideTo(x) {
+    var b = sliding
+    if (engine.setProgress(b.n, (x - b.x0) / (b.x1 - b.x0) * 100)) touched(false)
+  }
 
   // ---- typing ----
   function startEdit(n, kind) {
@@ -108,7 +143,9 @@ Item {
     else if (h.kind === "note") startEdit(n, "note")
     else if (h.kind === "date") dateRequested(n, x, y)
     else if (h.kind === "pri") { n.priority = { normal: "high", high: "low", low: "normal" }[n.priority || "normal"]; touched(false) }
-    else if (h.kind === "status") { n.status = { todo: "doing", doing: "done", done: "todo" }[n.status || "todo"]; touched(false) }
+    else if (h.kind === "est") { var m = n.est || 30; n.est = m >= 240 ? 15 : [30, 45, 60, 120, 180, 240].filter(function(v) { return v > m })[0]; touched(false) }
+    else if (h.kind === "move") { carry = { n: n, held: false }; hover = { x: x, y: y }; repaint() }
+    else if (h.kind === "done") markDone(n)
     else if (h.kind === "del") {
       if (delArm === n.id) { delArm = 0; var p = engine.remove(n); touched(true); flyTo(p) }
       else { delArm = n.id; disarm.restart(); repaint() }
@@ -125,13 +162,10 @@ Item {
     if (diff === 1) return strings.t(brief ? "due.short.tomorrow" : "due.tomorrow")
     return brief ? day : strings.t("due.on").arg(day)
   }
-  function meta(n) {
-    if (n.children) return n.pct ? strings.t("meta.pct").arg(Commons.I18n.formatNumber(n.pct)) : ""
-    if (n.status === "done") return strings.t("state.done")
-    var parts = []
-    if (n.status === "doing") parts.push(strings.t("state.doing"))
-    if (n.due) parts.push(dueWords(n.due, false))
-    return parts.join(" \u00B7 ")
+  function meta(n) { return n.due ? dueWords(n.due, false) : "" }
+  function estWords(n) {
+    var m = n.est || 30
+    return m >= 60 && m % 60 === 0 ? strings.t("est.hours").arg(Commons.I18n.formatNumber(m / 60)) : strings.t("est.minutes").arg(Commons.I18n.formatNumber(m))
   }
 
   // ---- drawing ----
@@ -190,6 +224,7 @@ Item {
     }
     if (!kids.length) put(ctx, strings.t("empty"), e.vw / 2, e.vh / 2, Style.font.heading, false, "center", dim, 1)
     drawControls(ctx)
+    drawCarry(ctx)
     placeEditor()
   }
 
@@ -217,8 +252,7 @@ Item {
       if (tree && sw >= 2 && n.children && n.ko > 0.01) branches(ctx, n, alpha, c, sx, sy, sw, sh, alpha)
       return
     }
-    var vis = alpha
-    if (n.status === "done" && !n.children) alpha *= 0.5
+    if (carry && carry.n === n) alpha *= 0.4
     var t = tree && n.children ? 0 : e.openness(sw, sh), rad = Math.min(Style.cornerRadius, Math.min(sw, sh) * 0.07)
 
     box(ctx, sx, sy, sw, sh, rad)
@@ -243,38 +277,52 @@ Item {
       if (m && t < 0.98) {
         var mf = f * 0.5, mw = textWidth(m, mf, false)
         if (mw > sw * 0.88) mf *= sw * 0.88 / mw
-        var late = !n.children && n.status !== "done" && n.due && Engine.dayDiff(n.due, new Date()) < 0
+        var late = n.due && Engine.dayDiff(n.due, new Date()) < 0
         if (mf >= 6) put(ctx, m, sx + sw / 2, sy + sh / 2 + f * 0.75, mf, false, "center", late ? Commons.Color.urgent : dim, alpha * (1 - t) * Util.clamp((mf - 6) / 3, 0, 1))
       }
     }
-    // How much is done: a framed bar that fills up, with the number beside it once open.
-    if (n.children && sw > 70 && sh > 44) {
+    if (sw > 70 && sh > 44) {
       // Open, it starts where a short title leaves room.
       var free = Util.clamp(0.1 + n.tw * Math.min(Util.clamp(sh * 0.06, 12, 28) / sw, 0.6 / n.tw), 0.55, 0.7)
-      var x0 = mix(sx + sw * 0.1, sx + sw * free), x1 = sx + mix(sw * 0.9, sw * 0.95), ty = mix(sy + sh * 0.84, y)
-      var bh = Util.clamp(sh * 0.035, 5, 14), words = strings.t("meta.pct").arg(Commons.I18n.formatNumber(n.pct))
-      var wf = Util.clamp(f * 0.5, 9, 13), ww = textWidth(words, wf, false) + wf * 0.8
-      if (t > 0.01 && (x1 - x0) > ww * 1.5) {
-        put(ctx, words, x1, ty, wf, false, "right", n.pct ? ink : dim, alpha * t)
-        x1 -= ww * t
-      }
-      var edge = bh >= 8 ? 2.5 : 1.5, round = Math.min(Style.cornerRadius, bh / 2)
-      box(ctx, x0, ty - bh / 2, x1 - x0, bh, round)
-      ctx.globalAlpha = alpha * 0.1; ctx.fillStyle = ink; ctx.fill()
-      ctx.globalAlpha = alpha * 0.55; ctx.strokeStyle = ink; ctx.lineWidth = 1; ctx.stroke()
-      if (n.pct > 0) {
-        box(ctx, x0 + edge, ty - bh / 2 + edge, (x1 - x0 - edge * 2) * n.pct / 100, bh - edge * 2, Math.max(0, round - edge))
-        ctx.globalAlpha = alpha; ctx.fillStyle = containerColors["--c2"] || accent; ctx.fill()
-      }
+      progressBar(ctx, n, mix(sx + sw * 0.1, sx + sw * free), sx + mix(sw * 0.9, sw * 0.95), mix(sy + sh * 0.84, y), Util.clamp(sh * 0.035, 5, 14), Util.clamp(sh * 0.035, 9, 13), alpha)
     }
     if (tree) {
       if (!n.children && t > 0.01) leafBody(ctx, n, alpha * t, c, typing)
-      branches(ctx, n, alpha, c, sx, sy, sw, sh, vis)
+      branches(ctx, n, alpha, c, sx, sy, sw, sh, alpha)
       return
     }
     if (t <= 0.01) return
     if (n.children) { for (var i = 0; i < n.children.length; i++) drawNode(ctx, n.children[i], alpha * t); return }
     leafBody(ctx, n, alpha * t, c, typing)
+  }
+
+  // How much is done: a framed bar that fills up, with the number beside it when there is room.
+  // On a container that holds nothing it is a slider, with a handle.
+  function progressBar(ctx, n, x0, x1, y, bh, wf, alpha) {
+    // Room is kept for the widest number, so the bar does not change length as it fills.
+    var full = Commons.I18n.formatNumber(100), room = x1 - x0
+    for (var key of ["meta.pct", "meta.pctShort"]) {
+      var keep = textWidth(strings.t(key).arg(full), wf, false)
+      if (keep * 2.4 > room) continue
+      put(ctx, strings.t(key).arg(Commons.I18n.formatNumber(n.pct)), x1, y, wf, false, "right", n.pct ? ink : dim, alpha)
+      x1 -= keep + wf * 0.8
+      break
+    }
+    var edge = bh >= 8 ? 2.5 : 1.5, round = Math.min(Style.cornerRadius, bh / 2), fill = containerColors["--c2"] || accent
+    var slider = !n.auto && x1 - x0 >= 60 && alpha > 0.6 && !carry
+    var on = slider && (sliding ? sliding.n === n : under(x0 - 8, y - 11, x1 + 8, y + 11))
+    box(ctx, x0, y - bh / 2, x1 - x0, bh, round)
+    ctx.globalAlpha = alpha * 0.1; ctx.fillStyle = ink; ctx.fill()
+    ctx.globalAlpha = alpha * (on ? 0.9 : 0.55); ctx.strokeStyle = ink; ctx.lineWidth = 1; ctx.stroke()
+    if (n.pct > 0) {
+      box(ctx, x0 + edge, y - bh / 2 + edge, (x1 - x0 - edge * 2) * n.pct / 100, bh - edge * 2, Math.max(0, round - edge))
+      ctx.globalAlpha = alpha; ctx.fillStyle = fill; ctx.fill()
+    }
+    if (!slider) return
+    var hw = on ? 4 : 2.5, hh = bh / 2 + (on ? 5 : 3), hx = Util.clamp(x0 + (x1 - x0) * n.pct / 100, x0 + hw, x1 - hw)
+    box(ctx, hx - hw, y - hh, hw * 2, hh * 2, Math.min(Style.cornerRadius, hw))
+    ctx.globalAlpha = alpha; ctx.fillStyle = on ? ink : fill; ctx.fill()
+    hot.push({ x0: x0 - 8, y0: y - 11, x1: x1 + 8, y1: y + 11, n: n, kind: "slide", bar: { n: n, x0: x0, x1: x1 } })
   }
 
   // The first `need` lines of a note, so a very long one costs no more to draw.
@@ -355,6 +403,20 @@ Item {
     plusBox(ctx, x, y, 10, c, 1)
     hot.push({ x0: x - 16, y0: y - 16, x1: x + 16, y1: y + 16, n: n, kind: "add" })
   }
+  // What is being moved follows the pointer, and where it would land is outlined.
+  function drawCarry(ctx) {
+    if (!carry || !hover) return
+    var to = dropAt(hover.x, hover.y), g = to && to.g
+    if (g) { box(ctx, g.sx, g.sy, g.sw, g.sh, Math.min(Style.cornerRadius, g.sh * 0.07)); ctx.globalAlpha = 1; ctx.strokeStyle = accent; ctx.lineWidth = 3; ctx.stroke() }
+    var name = label(carry.n), size = Style.font.body, where = !to ? strings.t(carry.held ? "move.stay" : "move.pick") : to.parent ? strings.t("move.into").arg(short(label(to))) : strings.t("move.top")
+    var w = Math.max(textWidth(short(name), size, true), textWidth(where, tagSize, false)) + 20, h = size * 3.4
+    var x = Util.clamp(hover.x + 14, 4, Math.max(4, engine.vw - w - 4)), y = Util.clamp(hover.y + 14, 4, Math.max(4, engine.vh - h - 4))
+    box(ctx, x, y, w, h, Math.min(Style.cornerRadius, 6))
+    ctx.globalAlpha = 1; ctx.fillStyle = paper; ctx.fill(); ctx.strokeStyle = to ? accent : dim; ctx.lineWidth = 1; ctx.stroke()
+    put(ctx, short(name), x + 10, y + h * 0.32, size, true, "left", ink, 1)
+    put(ctx, where, x + 10, y + h * 0.7, tagSize, false, "left", to ? ink : dim, 1)
+  }
+  function short(text) { return text.length > 32 ? text.slice(0, 31) + "\u2026" : text }
   function drawControls(ctx) {
     var e = engine, tree = e.mode === "tree", path = e.focusPath(), n = path[path.length - 1]
     if (e.active !== n) { e.active = n; if (!n.children) Qt.callLater(repaint) }
@@ -362,10 +424,10 @@ Item {
     if (key !== crumbKey) { crumbKey = key; crumbs = path }
     if (!n.parent) { if (!tree) bigPlus(ctx, e.vw / 2, e.vh - 22, n, dim); return }
     var g = n.g
-    if (!g) return
+    if (!g || carry) return
     var c = colorOf(n), left, right, y
     if (tree) { // the row sits just under the container
-      left = Math.max(8, Math.min(g.sx, e.vw - 400)); right = e.vw - 8
+      left = Math.max(8, Math.min(g.sx, e.vw - 480)); right = e.vw - 8
       y = Math.min(g.sy + g.sh + 20, e.vh - 18)
     } else {
       left = Math.max(g.sx, 0) + 12; right = Math.min(g.sx + g.sw, e.vw) - 12
@@ -377,7 +439,9 @@ Item {
     var x = left, late = n.due && Engine.dayDiff(n.due, new Date()) < 0
     x += tag(ctx, x, y, n.due ? dueWords(n.due, true) : strings.t("tag.date"), "date", n, late ? Commons.Color.urgent : n.due ? ink : dim) + 6
     x += tag(ctx, x, y, strings.t("priority." + (n.priority || "normal")), "pri", n, n.priority === "high" ? c : dim) + 6
-    if (!n.children) x += tag(ctx, x, y, strings.t("state." + (n.status || "todo")), "status", n, n.status && n.status !== "todo" ? ink : dim) + 6
+    x += tag(ctx, x, y, estWords(n), "est", n, n.est ? ink : dim) + 6
+    x += tag(ctx, x, y, strings.t("tag.move"), "move", n, dim) + 6
+    x += tag(ctx, x, y, strings.t("tag.done"), "done", n, ink) + 6
     var armed = delArm === n.id, words = strings.t(armed ? "tag.deleteArmed" : "tag.delete"), dw = tagWidth(words)
     if (tree) { tag(ctx, x, y, words, "del", n, armed ? Commons.Color.urgent : dim); return }
     if (right - dw > x + 30) {
@@ -428,21 +492,24 @@ Item {
     property real downY: 0
     property bool moved: false
     property bool overHot: false
-    cursorShape: moved && pressed ? Qt.ClosedHandCursor : overHot ? Qt.PointingHandCursor : Qt.OpenHandCursor
+    cursorShape: map.sliding ? Qt.SizeHorCursor : map.carry || moved && pressed ? Qt.ClosedHandCursor : overHot ? Qt.PointingHandCursor : Qt.OpenHandCursor
 
     Timer {
       id: hold
       interval: 520
       onTriggered: {
         var n = map.engine.nodeAt(pointer.downX, pointer.downY)
-        if (n && !pointer.moved) { pointer.moved = true; map.startEdit(n, "name") }
+        if (n && !pointer.moved && !map.carry) { map.carry = { n: n, held: true }; map.hover = { x: pointer.downX, y: pointer.downY }; map.repaint() }
       }
     }
     onPressed: function(mouse) {
       map.pressed(); map.stopEdit(); map.forceActiveFocus()
       map.engine.fly = null; map.engine.pendingZ = 0
       lastX = downX = mouse.x; lastY = downY = mouse.y; moved = false
-      if (mouse.button === Qt.LeftButton) hold.restart()
+      if (mouse.button !== Qt.LeftButton) return
+      var h = map.hotAt(mouse.x, mouse.y)
+      if (h && h.kind === "slide") { map.sliding = h.bar; map.slideTo(mouse.x); map.repaint() }
+      else if (!map.carry) hold.restart()
     }
     onPositionChanged: function(mouse) {
       map.hover = { x: mouse.x, y: mouse.y }
@@ -451,15 +518,25 @@ Item {
         map.repaint()
         return
       }
+      if (map.sliding) { map.slideTo(mouse.x); return }
       if (!moved && Math.abs(mouse.x - downX) + Math.abs(mouse.y - downY) <= 6) return
       if (!moved) { moved = true; hold.stop() }
+      if (map.carry && map.carry.held) { map.repaint(); return }
       map.engine.tx += mouse.x - lastX; map.engine.ty += mouse.y - lastY
       lastX = mouse.x; lastY = mouse.y
       map.repaint()
     }
     onReleased: function(mouse) {
       hold.stop()
+      if (map.sliding) { map.sliding = null; map.repaint(); return }
+      if (map.carry && map.carry.held) { // held and dragged moves it; held and let go renames it
+        var held = map.carry.n
+        if (moved) map.drop(mouse.x, mouse.y); else { map.cancelCarry(); map.startEdit(held, "name") }
+        moved = false
+        return
+      }
       if (moved) { moved = false; return }
+      if (map.carry) { if (mouse.button === Qt.LeftButton) map.drop(mouse.x, mouse.y); else map.cancelCarry(); return }
       var n = map.engine.nodeAt(mouse.x, mouse.y)
       if (mouse.button === Qt.RightButton) { if (n) map.startEdit(n, "name"); return }
       if (mouse.button !== Qt.LeftButton) return
@@ -467,8 +544,8 @@ Item {
       if (h) { map.act(h, mouse.x, mouse.y); return }
       if (n) map.flyTo(n)
     }
-    onCanceled: { hold.stop(); moved = false }
-    onExited: { map.hover = null; overHot = false; map.repaint() }
+    onCanceled: { hold.stop(); moved = false; map.sliding = null; if (map.carry && map.carry.held) map.cancelCarry() }
+    onExited: { if (!pressed) map.hover = null; overHot = false; map.repaint() }
     onWheel: function(wheel) {
       var d = wheel.pixelDelta.y || wheel.angleDelta.y
       map.engine.wheel(wheel.x, wheel.y, d * (wheel.modifiers & Qt.ControlModifier ? 0.012 : 0.0022))
