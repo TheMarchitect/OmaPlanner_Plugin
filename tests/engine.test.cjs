@@ -21,6 +21,19 @@ const near = (a, b, m) => assert(Math.abs(a - b) < 1e-6 * Math.max(1, Math.abs(b
   const e = make(); e.restore(JSON.stringify({ v: 1, tree: { title: "r", children: [{ id: 3, title: 5, due: "soon", color: "red", status: "?" }, null, { id: 3, title: "dup" }] }, camera: { x: null, y: 0, zoom: 1 } }))
   const [n, d] = e.root.children; assert.equal(n.title, ""); assert(!n.due && !n.status); assert.notEqual(n.id, d.id); assert.equal(e.savedCamera, null)
 }
+{ // the limits: nothing past them opens, and nothing past them counts as fit to save
+  const wide = n => JSON.stringify({ v: 1, tree: { title: "r", children: Array.from({ length: n }, () => ({ title: "x" })) } })
+  const e = make(); assert(e.fits(e.serialize()))
+  e.restore(wide(50000)); assert(e.fits(e.serialize()))
+  e.restore(wide(E.MAX_NODES - 1)); assert(e.fits("")); e.addInside(e.root); assert(!e.fits(""))
+  assert.throws(() => make().restore(wide(E.MAX_NODES)), { message: E.TOO_LARGE })
+  const deep = n => { let t = { title: "x" }; for (let i = 1; i < n; i++) t = { title: "x", children: [t] }; return JSON.stringify({ v: 1, tree: { title: "r", children: [t] } }) }
+  const d = make(); d.restore(deep(E.MAX_DEPTH)); assert(d.fits(d.serialize())); let n = d.root; while (n.children) n = n.children[0]
+  d.addInside(n); assert(!d.fits(d.serialize())); assert.throws(() => make().restore(deep(E.MAX_DEPTH + 1)), { message: E.TOO_LARGE })
+  for (const t of ["", "plain", "h\u00e9llo", "\u20ac", "\ud83d\ude00 ok"]) assert.equal(E.byteLength(t), Buffer.byteLength(t))
+  const f = make(), c = f.root.children[0]; for (let i = 0; i < 3; i++) f.addInside(c).note = "\u20ac".repeat(E.MAX_NOTE)
+  assert(f.serialize().length < E.MAX_BYTES); assert(!f.fits(f.serialize()))
+}
 { // insert and remove
   const e = make(), c = e.root.children[0], m = e.insertBefore(c)
   assert.equal(c.parent, m); assert.equal(m.parent, e.root); assert.equal(e.remove(c), m); assert(!m.children); e.remove(m); assert.equal(e.root.children.length, 0)

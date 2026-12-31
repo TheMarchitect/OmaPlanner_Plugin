@@ -21,7 +21,7 @@ Item {
   function start() {
     store.recovered = false
     store.load(function(text) { map.load(text) }, function() { map.fresh() })
-    refreshPlan(); hero.dive()
+    hero.dive()
   }
   function finish() {
     calendar.node = null; side = ""; resetArmed = false
@@ -30,7 +30,8 @@ Item {
   }
   function flush() {
     saveTimer.stop()
-    if (map.engine && map.engine.root) store.save(map.engine.serialize())
+    if (store.loading) return   // what is in memory may be older than the file
+    if (map.engine && map.engine.root) { var text = map.engine.serialize(); store.save(text, map.engine.fits(text)) }
     dirty = false
   }
   function refreshPlan() { if (map.engine && map.engine.root) plan = map.engine.today(new Date()) }
@@ -46,7 +47,7 @@ Item {
   Component.onDestruction: if (dirty) flush()
 
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("../i18n") }
-  Store { id: store }
+  Store { id: store; onLoaded: root.refreshPlan() }
   Timer { id: saveTimer; interval: 300; onTriggered: root.flush() }
   Timer { id: resetTimer; interval: 4000; onTriggered: root.resetArmed = false }
   Timer { interval: 60000; repeat: true; running: root.shown; onTriggered: { root.refreshPlan(); map.repaint() } }
@@ -63,6 +64,7 @@ Item {
   }
 
   Keys.onPressed: function(event) {
+    if (store.loading && event.key !== Qt.Key_Escape) { event.accepted = true; return }
     if (event.key === Qt.Key_Escape) {
       if (map.carry) map.cancelCarry()
       else if (calendar.node || root.side) { calendar.node = null; root.side = ""; map.forceActiveFocus() }
@@ -138,6 +140,8 @@ Item {
       font.family: Style.font.family; font.pixelSize: Style.font.body
       text: store.problem === "failed" ? strings.t("status.failed").arg("map.json")
         : store.problem === "unreadable" ? strings.t("status.unreadable").arg("map.json")
+        : store.problem === "toobig" ? strings.t("status.toobig").arg("map.json")
+        : store.problem === "full" ? strings.t("status.full")
         : store.recovered ? strings.t("status.recovered").arg("map.damaged.json")
         : strings.t(root.dirty ? "status.saving" : "status.saved")
     }
@@ -226,4 +230,7 @@ Item {
       Button { text: strings.t("button.today"); bordered: true; selected: root.side === "today"; onClicked: root.showSide("today") }
     }
   }
+
+  // Nothing can be changed in the moment before the file has been read.
+  MouseArea { anchors.fill: parent; visible: store.loading; hoverEnabled: true; acceptedButtons: Qt.AllButtons; onWheel: function(wheel) { wheel.accepted = true } }
 }

@@ -9,3 +9,4 @@
 - A Today list, laid out against the clock.
 - Colors and font from your current Omarchy theme.
 - The map is saved as you type, in one plain file on your computer.
+- A map file too big to open safely is left alone, and the planner says so.

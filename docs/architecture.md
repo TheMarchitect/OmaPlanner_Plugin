@@ -21,6 +21,8 @@
 
 A change is saved 300 ms after the last edit, and when the planner closes. Each write goes to a temporary file that is then renamed over the real one, so a crash cannot leave half a map.
 
+The file is read with `head -c`, which stops just past 8 MB, so an oversized file never gets into the shell. The limits are in `Engine.js`: 8 MB, 100,000 containers, 500 levels. A file past any of them is left as it is, and the planner says so and saves nothing over it. A map that has grown past them is not saved either, so whatever is saved can be opened again.
+
 A file that will not parse is copied to `map.damaged.json`, and the backup is loaded in its place.
 
 ## File format

@@ -13,6 +13,8 @@
   "status.saving": "SAVING",
   "status.failed": "NOT SAVED: cannot write %1",
   "status.unreadable": "NOT SAVED: cannot read %1",
+  "status.toobig": "NOT SAVED: %1 is too big to open",
+  "status.full": "NOT SAVED: the map is too big",
   "status.recovered": "MAP FILE WAS DAMAGED: copy kept as %1",
   "button.whole": "Whole map",
   "button.branch": "Branch view",
